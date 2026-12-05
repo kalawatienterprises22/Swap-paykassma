@@ -50,11 +50,6 @@
         <button id="loginButton" type="submit">Sign in securely</button>
       </form>
 
-      <a class="admin-access" href="/admin-login.html" id="adminAccess">
-        <span class="admin-icon">♙</span>
-        <span class="admin-copy"><span class="admin-title">Administrator access</span><span class="admin-desc">Sign in to the Admin workspace</span></span>
-        <span class="admin-arrow">→</span>
-      </a>
 
       <section id="setupSection" hidden>
         <h2>Create your Paykassma password</h2>
@@ -78,7 +73,6 @@
     const setupForm = document.getElementById("setupForm");
     if (setupToken) {
       document.getElementById("introText").hidden = true;
-      document.getElementById("adminAccess").hidden = true;
       document.getElementById("loginForm").hidden = true;
       document.querySelector(".eyebrow").textContent = "Account security";
       document.querySelector("h1").textContent = "Set up your password";
