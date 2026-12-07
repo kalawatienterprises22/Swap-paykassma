@@ -118,7 +118,7 @@ module.exports = async (req, res) => {
 
   const combinedText = (title + " " + notificationText).replace(/\s+/g, " ").trim();
   const incomingPayment = /\b(received|credited|money received|payment received|you got|got paid|paid you|paid to you|collect request paid|credited to your account)\b/i.test(combinedText);
-  const outgoingOrReversal = /\b(debited|sent to|paid to|payment to|transferred to|withdrawn|refund|reversed|failed|declined|cashback)\b/i.test(combinedText);
+  const outgoingOrReversal = /\b(debited|sent to|paid to (?!you\\b)|payment to|transferred to|withdrawn|refund|reversed|failed|declined|cashback)\b/i.test(combinedText);
   const amountMatch = combinedText.match(/(?:₹|\bINR\s*|\bRs\.?\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)|\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:INR|Rs\.?)(?![A-Za-z])/i);
   const amountInr = amountMatch ? Number((amountMatch[1] || amountMatch[2]).replace(/,/g, "")) : 0;
   const utrMatch = combinedText.match(/\b(?:UTR|RRN|UPI\s*REF(?:ERENCE)?|TXN(?:\s*ID)?|TRANSACTION\s*(?:ID|REF(?:ERENCE)?))\s*(?:NO\.?|#|:|-)?\s*([A-Z0-9]{6,30})\b/i);
