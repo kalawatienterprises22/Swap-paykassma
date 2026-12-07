@@ -4,7 +4,7 @@ async function exchange(){
  const ticket=new URLSearchParams(location.search).get("ticket")||"";
  if(!/^[a-f0-9]{64}$/i.test(ticket)){statusEl.textContent="Dashboard link is invalid. Please reopen it from your Merchant APK.";retry.hidden=false;return}
  try{
-  const r=await fetch("/api/dashboard-ticket?exchange=1",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});
+  const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login_type:"app_dashboard_exchange",ticket})});
   const d=await r.json();
   if(!r.ok||!d.ok)throw new Error(d.message||"Could not verify dashboard link");
   sessionStorage.setItem("superpay_token",d.token);
