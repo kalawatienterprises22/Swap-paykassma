@@ -27,7 +27,13 @@
     .approval-card { background:#fff; border:1px solid #e7ecf3; border-radius:14px; padding:16px; margin:14px 0; }\n    .approval-item { border:1px solid #e2e8f0; border-radius:10px; padding:13px; margin:10px 0; background:#fff; }\n    .approval-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }\n    .approval-actions button { background:#16804a; }\n    .approval-actions button.reject { background:#667085; }\n    #approvalMsg { color:#667085; font-size:13px; margin:10px 0; }\n    #welcome { font-weight: 650; margin: 0 0 5px; }
     #status { color: #667085; font-size: 13px; margin: 0 0 20px; }
     @media(max-width:520px) { header { padding: 15px; } main { padding: 20px 14px 32px; } .nav-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .nav-card { padding: 12px; gap: 9px; min-height: 82px; } .nav-icon { flex-basis: 38px; height: 38px; font-size: 19px; } .nav-title { font-size: 13px; } .nav-desc { font-size: 11px; } }
-  </style>
+  
+/* Consistent professional dashboard navigation */
+header nav a, header .row a, header a[href*="dashboard"], header a[id*="back"], header a[id*="home"]{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:9px 14px;margin:3px 5px 3px 0;background:#1d4ed8;color:#fff!important;border:1px solid #3b82f6;border-radius:9px;text-decoration:none!important;font-weight:800!important;font-style:italic;letter-spacing:.15px;line-height:1.2;box-shadow:0 2px 5px #00000020;transition:background .18s ease,transform .18s ease}
+header nav a:hover, header .row a:hover, header a[href*="dashboard"]:hover, header a[id*="back"]:hover, header a[id*="home"]:hover{background:#1742a0;transform:translateY(-1px)}
+header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboard"]:focus-visible, header a[id*="back"]:focus-visible, header a[id*="home"]:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+@media(max-width:600px){header nav{display:flex;flex-wrap:wrap;gap:6px}header nav a,header .row a{margin:2px 0}}
+</style>
 </head>
 <body>
   <header>
