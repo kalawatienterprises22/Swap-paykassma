@@ -59,6 +59,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                     .put("action", "heartbeat")
                     .put("device_id", deviceId)
                     .put("device_name", prefs.getString("device_name", "Android Phone") ?: "Android Phone")
+                    .put("account_id", prefs.getString("account_id", null))
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
                     .put("app_version", "0.3.0")
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
