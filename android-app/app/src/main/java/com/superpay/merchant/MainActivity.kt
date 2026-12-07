@@ -179,7 +179,7 @@ class MainActivity : Activity() {
         status.text = "Creating secure dashboard link…"
         Thread {
             try {
-                val response = request("/api/dashboard-ticket", JSONObject(), token)
+                val response = request("/api/login", JSONObject().put("login_type", "app_dashboard_ticket"), token)
                 if (!response.optBoolean("ok")) throw Exception(response.optString("message", "Unable to open dashboard"))
                 val link = response.getString("url")
                 runOnUiThread {
