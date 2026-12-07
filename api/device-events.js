@@ -98,6 +98,8 @@ module.exports = async (req, res) => {
 
   if (actor.role !== "MERCHANT") return sendJson(res, 403, { ok: false, message: "Only merchant devices can submit payment notifications" });
 
+  const targetMerchantId = actor.sub;
+
   const sourcePackage = String(body.source_package || "");
   const notificationKey = String(body.notification_key || "");
   const title = String(body.title || "").slice(0, 300);
@@ -114,12 +116,12 @@ module.exports = async (req, res) => {
     return sendJson(res, 400, { ok: false, message: "Invalid notification time" });
   }
 
-  const combinedText = (title + " " + notificationText).replace(/\\s+/g, " ").trim();
-  const incomingPayment = /\\b(received|credited|money received|payment received|you got|got paid|paid you|paid to you|collect request paid|credited to your account)\\b/i.test(combinedText);
-  const outgoingOrReversal = /\\b(debited|sent to|paid to|payment to|transferred to|withdrawn|refund|reversed|failed|declined|cashback)\\b/i.test(combinedText);
-  const amountMatch = combinedText.match(/(?:₹|\\bINR\\s*|\\bRs\\.?\\s*)([0-9][0-9,]*(?:\\.[0-9]{1,2})?)|\\b([0-9][0-9,]*(?:\\.[0-9]{1,2})?)\\s*(?:INR|Rs\\.?)(?![A-Za-z])/i);
+  const combinedText = (title + " " + notificationText).replace(/\s+/g, " ").trim();
+  const incomingPayment = /\b(received|credited|money received|payment received|you got|got paid|paid you|paid to you|collect request paid|credited to your account)\b/i.test(combinedText);
+  const outgoingOrReversal = /\b(debited|sent to|paid to|payment to|transferred to|withdrawn|refund|reversed|failed|declined|cashback)\b/i.test(combinedText);
+  const amountMatch = combinedText.match(/(?:₹|\bINR\s*|\bRs\.?\s*)([0-9][0-9,]*(?:\.[0-9]{1,2})?)|\b([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:INR|Rs\.?)(?![A-Za-z])/i);
   const amountInr = amountMatch ? Number((amountMatch[1] || amountMatch[2]).replace(/,/g, "")) : 0;
-  const utrMatch = combinedText.match(/\\b(?:UTR|RRN|UPI\\s*REF(?:ERENCE)?|TXN(?:\\s*ID)?|TRANSACTION\\s*(?:ID|REF(?:ERENCE)?))\\s*(?:NO\\.?|#|:|-)?\\s*([A-Z0-9]{6,30})\\b/i);
+  const utrMatch = combinedText.match(/\b(?:UTR|RRN|UPI\s*REF(?:ERENCE)?|TXN(?:\s*ID)?|TRANSACTION\s*(?:ID|REF(?:ERENCE)?))\s*(?:NO\.?|#|:|-)?\s*([A-Z0-9]{6,30})\b/i);
   const transactionReference = utrMatch ? utrMatch[1].toUpperCase() : null;
   const canAutoDebit = incomingPayment && !outgoingOrReversal &&
     Number.isFinite(amountInr) && amountInr > 0 && amountInr <= 100000000000;
