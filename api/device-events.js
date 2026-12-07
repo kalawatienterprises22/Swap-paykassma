@@ -76,7 +76,8 @@ module.exports = async (req, res) => {
     const result = await pool.query(
       `SELECT n.id,n.merchant_id,u.user_id,u.display_name,n.source_package,
               n.notification_title,n.notification_text,n.posted_at,n.received_at,
-              n.status,n.review_note,n.reviewed_at
+              n.status,n.review_note,n.reviewed_at,n.amount_inr,
+              n.transaction_reference,n.ledger_entry_id,n.processing_note
        FROM sp_payment_notifications n
        JOIN sp_users u ON u.id=n.merchant_id
        ${scope}
