@@ -126,6 +126,7 @@ module.exports = async (req, res) => {
   if (actor.role !== "MERCHANT") return sendJson(res, 403, { ok: false, message: "Only merchant devices can submit payment notifications" });
 
   const targetMerchantId = actor.sub;
+  const deviceId=String(body.device_id||"").slice(0,80);
 
   const sourcePackage = String(body.source_package || "");
   const notificationKey = String(body.notification_key || "");
@@ -133,6 +134,7 @@ module.exports = async (req, res) => {
   const notificationText = String(body.notification_text || "").trim().slice(0, 5000);
   const postedAt = Number(body.posted_at);
 
+  if (!/^[a-zA-Z0-9._:-]{8,80}$/.test(deviceId)) return sendJson(res,400,{ok:false,message:"Device identity missing. Reopen the APK and reconnect this phone."});
   if (!ALLOWED_PACKAGES.has(sourcePackage)) {
     return sendJson(res, 400, { ok: false, message: "Unsupported payment app" });
   }
@@ -150,22 +152,37 @@ module.exports = async (req, res) => {
   const amountInr = amountMatch ? Number((amountMatch[1] || amountMatch[2]).replace(/,/g, "")) : 0;
   const utrMatch = combinedText.match(/\b(?:UTR|RRN|UPI\s*REF(?:ERENCE)?|TXN(?:\s*ID)?|TRANSACTION\s*(?:ID|REF(?:ERENCE)?))\s*(?:NO\.?\s*)?[:#-]?\s*([A-Z0-9]{6,30})\b/i);
   const transactionReference = utrMatch ? utrMatch[1].toUpperCase() : null;
-  const canAutoDebit = incomingPayment && !outgoingOrReversal &&
+  const canClassifyPayment = incomingPayment && !outgoingOrReversal &&
     Number.isFinite(amountInr) && amountInr > 0 && amountInr <= 100000000000;
+  const deviceResult=await pool.query(
+    `SELECT d.device_name,d.account_id,a.account_name,a.provider_label,a.status AS account_status
+     FROM sp_merchant_devices d
+     LEFT JOIN sp_merchant_accounts a ON a.id=d.account_id AND a.merchant_id=d.merchant_id
+     WHERE d.merchant_id=$1 AND d.device_id=$2 LIMIT 1`,
+    [targetMerchantId,deviceId]
+  );
+  const linkedDevice=deviceResult.rows[0]||null;
+  const accountId=linkedDevice?.account_status==="APPROVED"?linkedDevice.account_id:null;
+  const deviceName=linkedDevice?.device_name||"Unregistered phone";
+  const canAutoDebit=canClassifyPayment&&!!accountId;
+  const initialStatus=canClassifyPayment&&!accountId?"NEEDS_REVIEW":"PENDING";
+  const initialNote=canClassifyPayment&&!accountId
+    ?"Phone is not assigned to an approved Merchant payment account; no debit posted"
+    :canAutoDebit?"Incoming payment detected; checking Merchant balance"
+    :(incomingPayment&&!outgoingOrReversal?"Incoming payment text found, but a clear INR amount was not detected":"Stored for review; not classified as an incoming payment");
 
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     const inserted = await client.query(
       `INSERT INTO sp_payment_notifications
-        (merchant_id,source_package,notification_key,notification_title,notification_text,posted_at,status,amount_inr,transaction_reference,processing_note)
-       VALUES($1,$2,$3,$4,$5,to_timestamp($6/1000.0),'PENDING',$7,$8,$9)
+        (merchant_id,source_package,notification_key,notification_title,notification_text,posted_at,status,amount_inr,transaction_reference,processing_note,device_id,device_name,account_id)
+       VALUES($1,$2,$3,$4,$5,to_timestamp($6/1000.0),$7,$8,$9,$10,$11,$12,$13)
        ON CONFLICT(merchant_id,notification_key) DO NOTHING
        RETURNING id,status,received_at`,
       [targetMerchantId,sourcePackage,notificationKey.toLowerCase(),title,notificationText,postedAt,
-       canAutoDebit ? amountInr.toFixed(2) : null,transactionReference,
-       canAutoDebit ? "Incoming payment detected; checking merchant balance" :
-         (incomingPayment && !outgoingOrReversal ? "Incoming payment text found, but a clear INR amount was not detected" : "Stored for review; not classified as an incoming payment")]
+       initialStatus,canClassifyPayment?amountInr.toFixed(2):null,transactionReference,initialNote,
+       deviceId,deviceName,accountId]
     );
     if (!inserted.rows.length) {
       await client.query("COMMIT");
@@ -174,8 +191,7 @@ module.exports = async (req, res) => {
 
     if (!canAutoDebit) {
       await client.query("COMMIT");
-      return sendJson(res,201,{ok:true,duplicate:false,status:"PENDING",debit_created:false,
-        reason:incomingPayment ? "Amount could not be safely identified" : "Not an incoming-payment notification"});
+      return sendJson(res,201,{ok:true,duplicate:false,status:initialStatus,debit_created:false,reason:initialNote});
     }
 
     const merchant = await client.query(
@@ -220,11 +236,11 @@ module.exports = async (req, res) => {
     let ledgerEntry;
     try {
       const saved = await client.query(
-        `INSERT INTO sp_ledger(merchant_id,reference,entry_type,amount_inr,description,created_by)
-         VALUES($1,$2,'PAYMENT',$3,$4,$5)
-         RETURNING id,merchant_id,reference,entry_type,amount_inr,description,created_at`,
+        `INSERT INTO sp_ledger(merchant_id,reference,entry_type,amount_inr,description,created_by,account_id)
+         VALUES($1,$2,'PAYMENT',$3,$4,$5,$6)
+         RETURNING id,merchant_id,reference,entry_type,amount_inr,description,created_at,account_id`,
         [targetMerchantId,ledgerReference,(-amountInr).toFixed(2),
-         `Auto debit from ${appLabel} push notification${transactionReference ? " · UTR "+transactionReference : ""}`,actor.sub]
+         `Auto debit from ${appLabel} · ${linkedDevice.account_name}${transactionReference ? " · UTR "+transactionReference : ""}`,actor.sub,accountId]
       );
       ledgerEntry = saved.rows[0];
     } catch (error) {
