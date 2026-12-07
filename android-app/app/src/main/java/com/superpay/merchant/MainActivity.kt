@@ -81,8 +81,8 @@ class MainActivity : Activity() {
         accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (suppressAccountSelection || position !in accountItems.indices) return
-                val selected = accountItems[position]
+                if (suppressAccountSelection || position <= 0 || position - 1 !in accountItems.indices) return
+                val selected = accountItems[position - 1]
                 val accountId = selected.optString("id")
                 if (accountId.isBlank()) return
                 if (accountId != prefs.getString("account_id", null)) {
