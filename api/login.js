@@ -44,7 +44,11 @@ module.exports = async (req, res) => {
         "INSERT INTO sp_app_dashboard_tickets(ticket_hash,merchant_id,expires_at) VALUES($1,$2,now()+interval '90 seconds')",
         [hash,actor.sub]
       );
-      return sendJson(res,200,{ok:true,url:"https://swappaykassma-git-preview-staff-company-verification-siteseva.vercel.app/app-dashboard.html?ticket="+raw,expires_in_seconds:90});
+      const requestHost=String(req.headers["x-forwarded-host"]||req.headers.host||"").split(",")[0].trim().toLowerCase();
+      if(!/^(?:[a-z0-9-]+\\.)*vercel\\.app$/.test(requestHost) && requestHost!=="swappaykassma.vercel.app") {
+        return sendJson(res,400,{ok:false,message:"Dashboard link can only be created from the official Paykassma website"});
+      }
+      return sendJson(res,200,{ok:true,url:"https://"+requestHost+"/app-dashboard.html?ticket="+raw,expires_in_seconds:90});
     }
 
     // Gaming/ParixBet authentication belongs to its own deployment, never Paykassma.
