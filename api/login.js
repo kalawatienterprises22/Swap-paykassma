@@ -1,14 +1,52 @@
 
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const { getPool } = require("./_lib/db");
 const { sendJson, allowMethods } = require("./_lib/http");
-const { createToken } = require("./_lib/auth");
+const { createToken, verifyAdminToken } = require("./_lib/auth");
 
 module.exports = async (req, res) => {
   if (!allowMethods(req, res, ["POST"])) return;
 
   try {
     const { user_id, password, login_type, display_name } = req.body || {};
+    if (login_type === "app_dashboard_exchange") {
+      const ticket=String(req.body?.ticket||"");
+      if(!/^[a-f0-9]{64}$/i.test(ticket)) return sendJson(res,400,{ok:false,message:"Invalid dashboard link"});
+      const hash=crypto.createHash("sha256").update(ticket).digest("hex");
+      const claimed=await getPool().query(
+        `WITH claimed AS (
+           UPDATE sp_app_dashboard_tickets
+           SET used_at=now()
+           WHERE ticket_hash=$1 AND used_at IS NULL AND expires_at>now()
+           RETURNING merchant_id
+         )
+         SELECT u.id,u.user_id,u.display_name,u.role,u.status
+         FROM claimed c JOIN sp_users u ON u.id=c.merchant_id
+         WHERE u.role='MERCHANT' AND u.status='ACTIVE'`,
+        [hash]
+      );
+      if(!claimed.rowCount) return sendJson(res,410,{ok:false,message:"Dashboard link expired or already used. Return to the APK and tap Open Merchant Dashboard again."});
+      const user=claimed.rows[0];
+      return sendJson(res,200,{ok:true,token:createToken(user),user:{id:user.id,user_id:user.user_id,display_name:user.display_name,role:user.role}});
+    }
+
+    if (login_type === "app_dashboard_ticket") {
+      const header=req.headers.authorization||"";
+      const bearer=header.startsWith("Bearer ")?header.slice(7):"";
+      if(!bearer) return sendJson(res,401,{ok:false,message:"Merchant APK login required"});
+      let actor;
+      try{actor=await verifyAdminToken(bearer)}catch{return sendJson(res,401,{ok:false,message:"Merchant session expired. Please sign in again."})}
+      if(actor.role!=="MERCHANT") return sendJson(res,403,{ok:false,message:"Only Merchant accounts can open this dashboard"});
+      const raw=crypto.randomBytes(32).toString("hex");
+      const hash=crypto.createHash("sha256").update(raw).digest("hex");
+      await getPool().query(
+        "INSERT INTO sp_app_dashboard_tickets(ticket_hash,merchant_id,expires_at) VALUES($1,$2,now()+interval '90 seconds')",
+        [hash,actor.sub]
+      );
+      return sendJson(res,200,{ok:true,url:"https://swappaykassma-git-preview-staff-company-verification-siteseva.vercel.app/app-dashboard.html?ticket="+raw,expires_in_seconds:90});
+    }
+
     // Gaming/ParixBet authentication belongs to its own deployment, never Paykassma.
     if (process.env.PAYKASSMA_ONLY === "1" && ["gaming_admin", "gaming_register", "gaming"].includes(login_type)) {
       return sendJson(res, 404, { ok: false, message: "Gaming login is not available on the Paykassma platform." });
