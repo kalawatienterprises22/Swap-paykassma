@@ -58,8 +58,9 @@ class PaymentNotificationListener : NotificationListenerService() {
                 val payload = JSONObject()
                     .put("action", "heartbeat")
                     .put("device_id", deviceId)
+                    .put("device_name", prefs.getString("device_name", "Android Phone") ?: "Android Phone")
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
-                    .put("app_version", "1.1.0")
+                    .put("app_version", "0.3.0")
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 connection.inputStream?.close()
             } catch (_: Exception) {
