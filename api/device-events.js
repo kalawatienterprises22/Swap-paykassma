@@ -52,23 +52,6 @@ module.exports = async (req, res) => {
   }
 
 
-  if (req.method === "GET" && String(req.query?.review_sms || "") === "1") {
-    if (actor.role === "MERCHANT") return sendJson(res,403,{ok:false,message:"Admin SMS review access required"});
-    const scope = actor.role === "ADMIN" ? "WHERE u.parent_admin_id=$1" : "";
-    const values = actor.role === "ADMIN" ? [actor.sub] : [];
-    try {
-      const result = await pool.query(
-        `SELECT s.id,s.merchant_id,u.user_id,u.display_name,s.sender,s.message_text,s.received_at,s.status
-         FROM sp_payment_sms s JOIN sp_users u ON u.id=s.merchant_id
-         ${scope} ORDER BY s.received_at DESC LIMIT 500`, values
-      );
-      return sendJson(res,200,{ok:true,messages:result.rows});
-    } catch(error) {
-      console.error("Payment SMS review read error:",error.message);
-      return sendJson(res,500,{ok:false,message:"Unable to load payment SMS. Apply payment-sms-monitoring.sql first."});
-    }
-  }
-
   if (req.method === "GET" && String(req.query?.review || "") === "1") {
     if (actor.role === "MERCHANT") return sendJson(res,403,{ok:false,message:"Admin review access required"});
     const scope = actor.role === "ADMIN" ? "WHERE u.parent_admin_id=$1" : "";
@@ -87,29 +70,6 @@ module.exports = async (req, res) => {
     return sendJson(res,200,{ok:true,notifications:result.rows});
   }
 
-  let targetMerchantId = actor.sub;
-  if (actor.role === "SUPER_ADMIN" || actor.role === "ADMIN") {
-    targetMerchantId = String(req.method === "GET" ? req.query?.merchant_id || "" : body.merchant_id || "");
-    if (!/^[0-9a-f-]{36}$/i.test(targetMerchantId)) {
-      return sendJson(res, 400, { ok: false, message: "Select a valid merchant first" });
-    }
-    const target = await pool.query("SELECT id FROM sp_users WHERE id=$1 AND role='MERCHANT' AND ($2='SUPER_ADMIN' OR parent_admin_id=$3)", [targetMerchantId, actor.role, actor.sub]);
-    if (!target.rows.length) return sendJson(res, 404, { ok: false, message: "Merchant not found" });
-  }
-
-  if (req.method === "GET") {
-    try {
-      const current = await pool.query(
-        "SELECT source_package, enabled, updated_at FROM sp_merchant_notification_sources WHERE merchant_id=$1",
-        [targetMerchantId]
-      );
-      return sendJson(res, 200, { ok: true, source: current.rows[0] || null });
-    } catch (error) {
-      console.error("Notification source read error:", error.message);
-      return sendJson(res, 500, { ok: false, message: "Unable to read notification source settings" });
-    }
-  }
-
   if (req.method === "POST" && body.action === "heartbeat") {
     if (actor.role !== "MERCHANT") return sendJson(res,403,{ok:false,message:"Only merchant APK sessions can send device heartbeat"});
     const deviceId=String(body.device_id||"").slice(0,80);
@@ -119,10 +79,6 @@ module.exports = async (req, res) => {
     const forwarded=String(req.headers["x-forwarded-for"]||"").split(",")[0].trim();
     const ip=forwarded || String(req.socket?.remoteAddress||"").slice(0,64) || null;
     try {
-      const selected=await pool.query(
-        "SELECT source_package FROM sp_merchant_notification_sources WHERE merchant_id=$1 AND enabled=TRUE",
-        [actor.sub]
-      );
       await pool.query(
         `INSERT INTO sp_merchant_devices
           (merchant_id,device_id,device_model,app_version,source_package,last_seen_at,last_ip,updated_at)
@@ -131,72 +87,12 @@ module.exports = async (req, res) => {
            device_id=EXCLUDED.device_id,device_model=EXCLUDED.device_model,
            app_version=EXCLUDED.app_version,source_package=EXCLUDED.source_package,
            last_seen_at=now(),last_ip=EXCLUDED.last_ip,updated_at=now()`,
-        [actor.sub,deviceId,deviceModel,appVersion,selected.rows[0]?.source_package||null,ip]
+        [actor.sub,deviceId,deviceModel,appVersion,null,ip]
       );
       return sendJson(res,200,{ok:true,online:true,last_seen_at:new Date().toISOString()});
     } catch(error) {
       console.error("Merchant device heartbeat error:",error.message);
       return sendJson(res,500,{ok:false,message:"Unable to update merchant device status"});
-    }
-  }
-
-  if (req.method === "POST" && body.action === "payment_sms") {
-    if (actor.role !== "MERCHANT") return sendJson(res,403,{ok:false,message:"Only merchant devices can submit payment SMS"});
-    const sender=String(body.sender||"").slice(0,100);
-    const messageText=String(body.message_text||"").replace(/\s+/g," ").trim().slice(0,2000);
-    const receivedAt=Number(body.received_at);
-    const messageHash=String(body.message_hash||"");
-    const paymentSignal=/(credited|received|deposited|debited|paid|payment|transfer|transaction|upi|deposit|withdrawal|refund|INR|Rs\.?|₹)/i;
-    const sensitiveSignal=/(\bOTP\b|one.time.password|password|\bPIN\b|verification code|login code|CVV|card number)/i;
-    if (!sender || messageText.length<8 || !Number.isFinite(receivedAt) || receivedAt<1 ||
-        !/^[a-f0-9]{64}$/i.test(messageHash) || !paymentSignal.test(messageText) || sensitiveSignal.test(messageText)) {
-      return sendJson(res,200,{ok:true,ignored:true,message:"SMS did not match the payment-only safety filter"});
-    }
-    try {
-      const result=await pool.query(
-        `INSERT INTO sp_payment_sms(merchant_id,sender,message_text,message_hash,received_at)
-         VALUES($1,$2,$3,$4,to_timestamp($5/1000.0))
-         ON CONFLICT(merchant_id,message_hash) DO NOTHING RETURNING id,status`,
-        [actor.sub,sender,messageText,messageHash.toLowerCase(),receivedAt]
-      );
-      return sendJson(res,200,{ok:true,duplicate:!result.rows.length,received:!!result.rows.length});
-    } catch(error) {
-      console.error("Payment SMS ingestion error:",error.message);
-      return sendJson(res,500,{ok:false,message:"Unable to save payment SMS"});
-    }
-  }
-
-  // A merchant may enable exactly one payment app at a time.
-  if (body.action === "configure_source") {
-    const sourcePackage = String(body.source_package || "");
-    if (!ALLOWED_PACKAGES.has(sourcePackage)) {
-      return sendJson(res, 400, { ok: false, message: "Choose one supported payment app" });
-    }
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        `INSERT INTO sp_merchant_notification_sources
-          (merchant_id, source_package, enabled, updated_by, updated_at)
-         VALUES ($1,$2,TRUE,$3,now())
-         ON CONFLICT (merchant_id) DO UPDATE
-         SET source_package=EXCLUDED.source_package, enabled=TRUE,
-             updated_by=EXCLUDED.updated_by, updated_at=now()`,
-        [targetMerchantId, sourcePackage, actor.sub]
-      );
-      await client.query(
-        `INSERT INTO sp_audit_logs(actor_id,action,target_type,target_id,details)
-         VALUES($1,'NOTIFICATION_SOURCE_CHANGED','MERCHANT',$2,$3)`,
-        [actor.sub, targetMerchantId, JSON.stringify({ merchant_id: targetMerchantId, source_package: sourcePackage })]
-      );
-      await client.query("COMMIT");
-      return sendJson(res, 200, { ok: true, source_package: sourcePackage, enabled: true });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      console.error("Notification source configuration error:", error.message);
-      return sendJson(res, 500, { ok: false, message: "Unable to save notification source. Run the notification-source-settings.sql migration first." });
-    } finally {
-      client.release();
     }
   }
 
