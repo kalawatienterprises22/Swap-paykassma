@@ -2,6 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paykassma · Commission Settings</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font:15px Arial,sans-serif}header{background:#101827;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}header a{color:#dbeafe}.wrap{max-width:760px;margin:auto;padding:18px}.card{background:#fff;border-radius:12px;padding:20px;margin:14px 0;box-shadow:0 2px 8px #0000000b}label{display:block;font-weight:bold;margin:14px 0 6px}select,input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px}button{border:0;border-radius:8px;background:#175bd5;color:#fff;padding:12px 16px;font-weight:bold;cursor:pointer}button:disabled{opacity:.5}.muted{color:#64748b;font-size:13px;line-height:1.55}#msg{min-height:22px}
+
+/* Consistent professional dashboard navigation */
+header nav a, header .row a, header a[href*="dashboard"], header a[id*="back"], header a[id*="home"]{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:9px 14px;margin:3px 5px 3px 0;background:#1d4ed8;color:#fff!important;border:1px solid #3b82f6;border-radius:9px;text-decoration:none!important;font-weight:800!important;font-style:italic;letter-spacing:.15px;line-height:1.2;box-shadow:0 2px 5px #00000020;transition:background .18s ease,transform .18s ease}
+header nav a:hover, header .row a:hover, header a[href*="dashboard"]:hover, header a[id*="back"]:hover, header a[id*="home"]:hover{background:#1742a0;transform:translateY(-1px)}
+header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboard"]:focus-visible, header a[id*="back"]:focus-visible, header a[id*="home"]:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+@media(max-width:600px){header nav{display:flex;flex-wrap:wrap;gap:6px}header nav a,header .row a{margin:2px 0}}
 </style></head><body>
 <header><b>Paykassma · Commission Settings</b><nav><a href="/dashboard.html">Super Admin Dashboard</a> &nbsp; <button id="logout">Logout</button></nav></header>
 <main class="wrap"><h2>Commission & Charges</h2>
