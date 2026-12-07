@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT u.id AS merchant_id,u.user_id,u.display_name,
-                d.device_id,d.device_model,d.app_version,d.source_package,
+                d.device_id,d.device_name,d.device_model,d.app_version,d.source_package,
                 d.last_seen_at,d.last_ip,
                 (d.last_seen_at >= now() - interval '3 minutes') AS online
          FROM sp_users u
@@ -73,6 +73,7 @@ module.exports = async (req, res) => {
   if (req.method === "POST" && body.action === "heartbeat") {
     if (actor.role !== "MERCHANT") return sendJson(res,403,{ok:false,message:"Only merchant APK sessions can send device heartbeat"});
     const deviceId=String(body.device_id||"").slice(0,80);
+    const deviceName=String(body.device_name||"").trim().slice(0,80);
     const deviceModel=String(body.device_model||"").slice(0,120);
     const appVersion=String(body.app_version||"").slice(0,40);
     if (!/^[a-zA-Z0-9._:-]{8,80}$/.test(deviceId)) return sendJson(res,400,{ok:false,message:"Invalid device identifier"});
@@ -81,13 +82,13 @@ module.exports = async (req, res) => {
     try {
       await pool.query(
         `INSERT INTO sp_merchant_devices
-          (merchant_id,device_id,device_model,app_version,source_package,last_seen_at,last_ip,updated_at)
-         VALUES($1,$2,$3,$4,$5,now(),$6,now())
-         ON CONFLICT(merchant_id) DO UPDATE SET
-           device_id=EXCLUDED.device_id,device_model=EXCLUDED.device_model,
-           app_version=EXCLUDED.app_version,source_package=EXCLUDED.source_package,
-           last_seen_at=now(),last_ip=EXCLUDED.last_ip,updated_at=now()`,
-        [actor.sub,deviceId,deviceModel,appVersion,null,ip]
+          (merchant_id,device_id,device_name,device_model,app_version,source_package,last_seen_at,last_ip,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,now(),$7,now())
+         ON CONFLICT(merchant_id,device_id) DO UPDATE SET
+           device_name=EXCLUDED.device_name,device_model=EXCLUDED.device_model,
+           app_version=EXCLUDED.app_version,last_seen_at=now(),
+           last_ip=EXCLUDED.last_ip,updated_at=now()`,
+        [actor.sub,deviceId,deviceName,deviceModel,appVersion,null,ip]
       );
       return sendJson(res,200,{ok:true,online:true,last_seen_at:new Date().toISOString()});
     } catch(error) {
