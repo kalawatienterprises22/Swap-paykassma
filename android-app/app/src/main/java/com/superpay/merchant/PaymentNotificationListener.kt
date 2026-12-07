@@ -59,7 +59,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                     .put("action", "heartbeat")
                     .put("device_id", deviceId)
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
-                    .put("app_version", "1.0.0")
+                    .put("app_version", "1.1.0")
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 connection.inputStream?.close()
             } catch (_: Exception) {
@@ -73,10 +73,9 @@ class PaymentNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val prefs = getSharedPreferences("paykassma_session", MODE_PRIVATE)
         val token = prefs.getString("token", null) ?: return
-        val selectedPackage = prefs.getString("source_package", null)
         sendHeartbeat(token, prefs)
-        if (selectedPackage.isNullOrBlank()) return
-        if (sbn.packageName != selectedPackage || sbn.packageName !in allowed) return
+        // Capture all supported payment apps simultaneously; no single-app selection is used.
+        if (sbn.packageName !in allowed) return
 
         val extras = sbn.notification.extras
         val title = extras.getCharSequence("android.title")?.toString()?.take(200).orEmpty()
