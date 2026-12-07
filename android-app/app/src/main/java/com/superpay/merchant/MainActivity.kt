@@ -80,12 +80,7 @@ class MainActivity : Activity() {
         })
         root.addView(Button(this).apply {
             text = "Unlink Payment Account from This Phone"
-            setOnClickListener {
-                prefs.edit().remove("account_id").apply()
-                sendHeartbeat()
-                loadAccounts()
-                status.text = "Payment account unlinked from this phone."
-            }
+            setOnClickListener { unlinkPaymentAccount() }
         })
         accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -217,6 +212,30 @@ class MainActivity : Activity() {
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
                     .put("app_version", "0.3.0"), token)
             } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun unlinkPaymentAccount() {
+        val token = prefs.getString("token", null) ?: return
+        val deviceId = prefs.getString("device_id", null) ?: return
+        val label = prefs.getString("device_name", defaultDeviceName()) ?: defaultDeviceName()
+        status.text = "Unlinking payment account from this phone…"
+        Thread {
+            try {
+                val response = request("/api/device-events", JSONObject()
+                    .put("action", "heartbeat").put("device_id", deviceId).put("device_name", label)
+                    .put("account_id", JSONObject.NULL)
+                    .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
+                    .put("app_version", "0.3.0"), token)
+                if (!response.optBoolean("ok")) throw Exception(response.optString("message", "Could not unlink account"))
+                prefs.edit().remove("account_id").apply()
+                runOnUiThread {
+                    status.text = "Payment account unlinked. It is now available for another phone."
+                    loadAccounts()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = e.message ?: "Could not unlink payment account." }
+            }
         }.start()
     }
 
