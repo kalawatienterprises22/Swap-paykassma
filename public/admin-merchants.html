@@ -66,7 +66,7 @@ $("copyInvite").onclick=async()=>{try{await navigator.clipboard.writeText($("inv
    $("heading").textContent="My Merchants";$("intro").textContent="यहाँ बनाए गए Merchant अपने-आप आपके Admin खाते से जुड़ेंगे। दूसरे Admin के Merchant आपको नहीं दिखेंगे।";
    $("invitePanel").style.display="block";$("actionHead").textContent="Access";
    const d=await api("GET",null,"/api/admin/merchants?role=MERCHANT&action=referral_link");
-   $("inviteUrl").value=location.origin+"/merchant-signup.html?ref="+encodeURIComponent(d.referral_code);
+   $("inviteUrl").value="https://swappaykassma.vercel.app/merchant-signup.html?ref="+encodeURIComponent(d.referral_code);
   }else{
    $("heading").textContent="Super Admin · Merchant Ownership";$("intro").textContent="किसी भी Merchant को किसी Admin को assign, दूसरे Admin को transfer या Unassigned कर सकते हैं।";
    $("parentWrap").style.display="block";$("invitePanel").style.display="none";
