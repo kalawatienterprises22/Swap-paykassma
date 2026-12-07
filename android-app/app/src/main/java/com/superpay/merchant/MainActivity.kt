@@ -90,9 +90,7 @@ class MainActivity : Activity() {
                 val accountId = selected.optString("id")
                 if (accountId.isBlank()) return
                 if (accountId != prefs.getString("account_id", null)) {
-                    prefs.edit().putString("account_id", accountId).apply()
-                    status.text = "Linking this phone to ${selected.optString("account_name")}…"
-                    sendHeartbeat()
+                    linkPaymentAccount(selected)
                 }
             }
         }
@@ -212,6 +210,46 @@ class MainActivity : Activity() {
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
                     .put("app_version", "0.3.0"), token)
             } catch (_: Exception) { }
+        }.start()
+    }
+
+    private fun linkPaymentAccount(selected: JSONObject) {
+        val token = prefs.getString("token", null) ?: run {
+            status.text = "Please sign in before assigning a payment account."
+            return
+        }
+        val accountId = selected.optString("id")
+        val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+        val label = prefs.getString("device_name", defaultDeviceName()) ?: defaultDeviceName()
+        status.text = "Checking account availability and linking this phone…"
+        Thread {
+            try {
+                val response = request("/api/device-events", JSONObject()
+                    .put("action", "heartbeat")
+                    .put("device_id", deviceId)
+                    .put("device_name", label)
+                    .put("account_id", accountId)
+                    .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
+                    .put("app_version", "0.3.0"), token)
+                if (!response.optBoolean("ok")) throw Exception(response.optString("message", "Unable to assign this payment account"))
+                prefs.edit().putString("account_id", accountId).apply()
+                runOnUiThread {
+                    status.text = "This phone is now linked to ${selected.optString("account_name")}."
+                    loadAccounts()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    val savedId = prefs.getString("account_id", null)
+                    val savedIndex = accountItems.indexOfFirst { it.optString("id") == savedId }
+                    suppressAccountSelection = true
+                    accountSpinner.setSelection(if (savedIndex >= 0) savedIndex + 1 else 0)
+                    suppressAccountSelection = false
+                    status.text = e.message ?: "Unable to assign this payment account. Refresh and try again."
+                    loadAccounts()
+                }
+            }
         }.start()
     }
 
