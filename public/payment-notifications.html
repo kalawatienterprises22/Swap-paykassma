@@ -1,16 +1,32 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Paykassma · Payment Notifications</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font:14px Arial}header{background:#101827;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}header a{color:#dbeafe}.wrap{max-width:1100px;margin:auto;padding:18px}.card{background:#fff;border-radius:12px;padding:16px;margin:14px 0;box-shadow:0 2px 8px #0000000b}.muted{color:#64748b;font-size:12px;line-height:1.5}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:850px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e5eaf1;vertical-align:top;font-size:12px}button{border:0;border-radius:8px;background:#175bd5;color:#fff;padding:9px 13px;font-weight:bold;cursor:pointer}#msg{min-height:20px}
-/* Consistent professional dashboard navigation */
-header nav a, header .row a, header a[href*="dashboard"], header a[id*="back"], header a[id*="home"]{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:9px 14px;margin:3px 5px 3px 0;background:#1d4ed8;color:#fff!important;border:1px solid #3b82f6;border-radius:9px;text-decoration:none!important;font-weight:800!important;font-style:italic;letter-spacing:.15px;line-height:1.2;box-shadow:0 2px 5px #00000020;transition:background .18s ease,transform .18s ease}
-header nav a:hover, header .row a:hover, header a[href*="dashboard"]:hover, header a[id*="back"]:hover, header a[id*="home"]:hover{background:#1742a0;transform:translateY(-1px)}
-header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboard"]:focus-visible, header a[id*="back"]:focus-visible, header a[id*="home"]:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
-@media(max-width:600px){header nav{display:flex;flex-wrap:wrap;gap:6px}header nav a,header .row a{margin:2px 0}}
-</style></head><body>
-<header><b>Paykassma · Payment Notifications</b><nav><a id="back" href="/dashboard.html">Dashboard</a> &nbsp; <button id="logout">Logout</button></nav></header>
-<main class="wrap"><h2>Merchant Payment Notifications</h2><p class="muted">These are pending evidence from the one payment app selected by each Merchant. A notification alone is not proof of settlement. Do not add or deduct balance until the matching statement is reviewed.</p>
-<section class="card"><h3>Merchant Payment SMS (Consent Required)</h3><p class="muted">Only payment-filtered SMS voluntarily shared by a merchant's device appear here. OTPs, PINs, passwords and non-payment messages are filtered. SMS evidence alone does not change balances.</p><button id="refreshSms">Refresh SMS</button><p id="smsMsg">Loading…</p><div class="tablewrap"><table><thead><tr><th>Merchant</th><th>Sender</th><th>SMS Content</th><th>Received</th><th>Status</th></tr></thead><tbody id="smsRows"></tbody></table></div></section>
-<section class="card"><button id="refresh">Refresh</button><p id="msg">Loading…</p><div class="tablewrap"><table><thead><tr><th>Merchant</th><th>Payment App</th><th>Notification</th><th>Posted</th><th>Received</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paykassma · Payment Push Notifications</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172033;font:14px Arial}
+header{background:#101827;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header a{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:9px 14px;margin:3px 5px 3px 0;background:#1d4ed8;color:#fff!important;border:1px solid #3b82f6;border-radius:9px;text-decoration:none!important;font-weight:800;font-style:italic}
+.wrap{max-width:1200px;margin:auto;padding:18px}.card{background:#fff;border-radius:12px;padding:16px;margin:14px 0;box-shadow:0 2px 8px #0000000b}
+.muted{color:#64748b;font-size:12px;line-height:1.5}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:1050px}
+th,td{text-align:left;padding:10px;border-bottom:1px solid #e5eaf1;vertical-align:top;font-size:12px}
+button{border:0;border-radius:8px;background:#175bd5;color:#fff;padding:9px 13px;font-weight:bold;cursor:pointer}
+.status{display:inline-block;padding:5px 8px;border-radius:7px;background:#e2e8f0;font-weight:800;white-space:nowrap}
+.status.AUTO_DEBITED{background:#dcfce7;color:#166534}.status.INSUFFICIENT_BALANCE{background:#fee2e2;color:#991b1b}.status.PENDING,.status.NEEDS_REVIEW{background:#fef3c7;color:#92400e}.status.DUPLICATE{background:#e0e7ff;color:#3730a3}
+#msg{min-height:20px}
+@media(max-width:600px){.wrap{padding:10px}header{align-items:flex-start}}
+</style></head>
+<body>
+<header><b>Paykassma · Payment Push Notifications</b><nav><a id="back" href="/dashboard.html">Dashboard</a> <button id="logout">Logout</button></nav></header>
+<main class="wrap">
+<h2>Merchant Payment Push Notifications</h2>
+<p class="muted">This page receives push notifications from Google Pay, PhonePe, BharatPe and Paytm Business together. SMS is not used. Incoming notifications with a clearly detected INR amount automatically create a PAYMENT debit in that Merchant's Paykassma ledger. Outgoing, unclear or incomplete notifications remain for review. Repeated transaction references are not debited twice.</p>
+<section class="card">
+<button id="refresh">Refresh Notifications</button>
+<p id="msg">Loading…</p>
+<div class="tablewrap"><table><thead><tr><th>Merchant</th><th>Payment App</th><th>Notification</th><th>Amount</th><th>UTR / Reference</th><th>Status</th><th>Processing Note</th><th>Received</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
 <script>
 const token=sessionStorage.getItem("superpay_token");let user=null;try{user=JSON.parse(sessionStorage.getItem("superpay_user")||"null")}catch{}
 const $=id=>document.getElementById(id);
@@ -20,28 +36,26 @@ if(!token||!["ADMIN","SUPER_ADMIN"].includes(user?.role))logout();
 $("back").href=user?.role==="ADMIN"?"/admin-dashboard.html":"/dashboard.html";
 $("logout").onclick=logout;
 const appNames={"com.google.android.apps.nbu.paisa.user":"Google Pay","com.phonepe.app":"PhonePe","com.bharatpe.app":"BharatPe","com.paytm.business":"Paytm Business"};
-
-async function loadSms(){
- $("smsMsg").textContent="Loading payment SMS…";
- try{
-  const r=await fetch("/api/device-events?review_sms=1",{headers:{Authorization:"Bearer "+token}});
-  const d=await r.json().catch(()=>({ok:false,message:"Invalid server response"}));
-  if(r.status===401||r.status===403){logout();throw Error(d.message||"Access denied")}
-  if(!r.ok||!d.ok)throw Error(d.message||"Could not load payment SMS");
-  const items=d.messages||[];$("smsMsg").textContent=items.length+" payment SMS message(s) found.";
-  $("smsRows").innerHTML=items.map(s=>"<tr><td><b>"+esc(s.display_name||s.user_id)+"</b><div class='muted'>"+esc(s.user_id)+"</div></td><td>"+esc(s.sender)+"</td><td>"+esc(s.message_text)+"</td><td>"+esc(new Date(s.received_at).toLocaleString("en-IN"))+"</td><td>"+esc(s.status)+"</td></tr>").join("")||'<tr><td colspan="5">No payment SMS received yet.</td></tr>';
- }catch(e){$("smsMsg").textContent=e.message}
-}
+function money(v){return v==null?"—":"₹"+Number(v).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}
 async function load(){
- $("msg").textContent="Loading notifications…";
+ $("msg").textContent="Loading push notifications…";
  try{
   const r=await fetch("/api/device-events?review=1",{headers:{Authorization:"Bearer "+token}});
   const d=await r.json().catch(()=>({ok:false,message:"Invalid server response"}));
   if(r.status===401||r.status===403){logout();throw Error(d.message||"Access denied")}
-  if(!r.ok||!d.ok)throw Error(d.message||"Could not load notifications");
-  const items=d.notifications||[];$("msg").textContent=items.length+" notification(s) found.";
-  $("rows").innerHTML=items.map(n=>"<tr><td><b>"+esc(n.display_name||n.user_id)+"</b><div class='muted'>"+esc(n.user_id)+"</div></td><td>"+esc(appNames[n.source_package]||n.source_package)+"</td><td><b>"+esc(n.notification_title)+"</b><div>"+esc(n.notification_text)+"</div></td><td>"+esc(n.posted_at?new Date(n.posted_at).toLocaleString("en-IN"):"—")+"</td><td>"+esc(new Date(n.received_at).toLocaleString("en-IN"))+"</td><td>"+esc(n.status)+"</td></tr>").join("")||'<tr><td colspan="6">No payment notifications received yet.</td></tr>';
+  if(!r.ok||!d.ok)throw Error(d.message||"Could not load push notifications");
+  const items=d.notifications||[];$("msg").textContent=items.length+" push notification(s) found.";
+  $("rows").innerHTML=items.map(n=>"<tr>"+
+   "<td><b>"+esc(n.display_name||n.user_id)+"</b><div class='muted'>"+esc(n.user_id)+"</div></td>"+
+   "<td>"+esc(appNames[n.source_package]||n.source_package)+"</td>"+
+   "<td><b>"+esc(n.notification_title)+"</b><div>"+esc(n.notification_text)+"</div></td>"+
+   "<td><b>"+money(n.amount_inr)+"</b></td>"+
+   "<td>"+esc(n.transaction_reference||"Notification ID only")+"</td>"+
+   "<td><span class='status "+esc(n.status)+"'>"+esc(n.status)+"</span></td>"+
+   "<td>"+esc(n.processing_note||n.review_note||"—")+"</td>"+
+   "<td>"+esc(new Date(n.received_at).toLocaleString("en-IN"))+"</td></tr>").join("")||
+   '<tr><td colspan="8">No payment push notifications received yet.</td></tr>';
  }catch(e){$("msg").textContent=e.message}
 }
-$("refresh").onclick=load;$("refreshSms").onclick=loadSms;load();loadSms();
+$("refresh").onclick=load;load();
 </script></body></html>
