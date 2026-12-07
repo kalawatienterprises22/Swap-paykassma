@@ -36,7 +36,7 @@ module.exports = async (req, res) => {
         const values = actor.role === "SUPER_ADMIN" ? [id] : [id, actor.sub];
         const scope = actor.role === "SUPER_ADMIN" ? "" : " AND created_by=$2";
         const result = await pool.query(
-          `SELECT staff_user_id, belongs_to, status
+          `SELECT staff_user_id, belongs_to, status, created_at
            FROM sp_staff_verifications
            WHERE staff_user_id=$1${scope}
            LIMIT 1`,
@@ -74,10 +74,11 @@ module.exports = async (req, res) => {
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (staff_user_id) DO UPDATE
          SET belongs_to=EXCLUDED.belongs_to,
-             status=EXCLUDED.status
+             status=EXCLUDED.status,
+             created_at=now()
        WHERE sp_staff_verifications.created_by=$4
           OR $5='SUPER_ADMIN'
-       RETURNING staff_user_id, belongs_to, status`,
+       RETURNING staff_user_id, belongs_to, status, created_at`,
       [staffUserId, belongsTo, status, actor.sub, actor.role]
     );
 
