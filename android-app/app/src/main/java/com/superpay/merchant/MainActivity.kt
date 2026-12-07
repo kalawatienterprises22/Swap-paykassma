@@ -15,7 +15,7 @@ import java.net.URL
 import java.util.UUID
 
 class MainActivity : Activity() {
-    private val baseUrl = "https://swappaykassma.vercel.app"
+    private val baseUrl = "https://swappaykassma-git-preview-staff-company-verification-siteseva.vercel.app"
     private val prefs by lazy { getSharedPreferences("paykassma_session", MODE_PRIVATE) }
     private lateinit var userId: EditText
     private lateinit var password: EditText
