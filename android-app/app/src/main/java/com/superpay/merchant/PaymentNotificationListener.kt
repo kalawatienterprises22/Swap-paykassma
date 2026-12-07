@@ -106,6 +106,7 @@ class PaymentNotificationListener : NotificationListenerService() {
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 val payload = JSONObject()
                     .put("source_package", sbn.packageName)
+                    .put("device_id", prefs.getString("device_id", "") ?: "")
                     .put("notification_key", key)
                     .put("title", title)
                     .put("notification_text", text)
