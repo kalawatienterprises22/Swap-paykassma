@@ -24,7 +24,7 @@ button{border:0;border-radius:8px;background:#175bd5;color:#fff;padding:9px 13px
 <section class="card">
 <button id="refresh">Refresh Notifications</button>
 <p id="msg">Loading…</p>
-<div class="tablewrap"><table><thead><tr><th>Merchant</th><th>Payment App</th><th>Notification</th><th>Amount</th><th>UTR / Reference</th><th>Status</th><th>Processing Note</th><th>Received</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Merchant</th><th>Phone / Device</th><th>Payment Account</th><th>Payment App</th><th>Notification</th><th>Amount</th><th>UTR / Reference</th><th>Status</th><th>Processing Note</th><th>Received</th></tr></thead><tbody id="rows"></tbody></table></div>
 </section>
 </main>
 <script>
@@ -47,6 +47,8 @@ async function load(){
   const items=d.notifications||[];$("msg").textContent=items.length+" push notification(s) found.";
   $("rows").innerHTML=items.map(n=>"<tr>"+
    "<td><b>"+esc(n.display_name||n.user_id)+"</b><div class='muted'>"+esc(n.user_id)+"</div></td>"+
+   "<td><b>"+esc(n.device_name||"Unknown phone")+"</b><div class='muted'>"+esc(n.device_id||"—")+"</div></td>"+
+   "<td><b>"+esc(n.account_name||"Not assigned")+"</b><div class='muted'>"+esc(n.provider_label||"")+"</div></td>"+
    "<td>"+esc(appNames[n.source_package]||n.source_package)+"</td>"+
    "<td><b>"+esc(n.notification_title)+"</b><div>"+esc(n.notification_text)+"</div></td>"+
    "<td><b>"+money(n.amount_inr)+"</b></td>"+
@@ -54,7 +56,7 @@ async function load(){
    "<td><span class='status "+esc(n.status)+"'>"+esc(n.status)+"</span></td>"+
    "<td>"+esc(n.processing_note||n.review_note||"—")+"</td>"+
    "<td>"+esc(new Date(n.received_at).toLocaleString("en-IN"))+"</td></tr>").join("")||
-   '<tr><td colspan="8">No payment push notifications received yet.</td></tr>';
+   '<tr><td colspan="10">No payment push notifications received yet.</td></tr>';
  }catch(e){$("msg").textContent=e.message}
 }
 $("refresh").onclick=load;load();
