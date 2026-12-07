@@ -55,3 +55,41 @@ CREATE TABLE IF NOT EXISTS sp_app_dashboard_tickets (
 );
 CREATE INDEX IF NOT EXISTS sp_app_dashboard_tickets_expiry_idx
   ON sp_app_dashboard_tickets(expires_at);
+
+-- One approved Paykassma payment account is mapped to one phone at a time.
+ALTER TABLE sp_merchant_devices
+  ADD COLUMN IF NOT EXISTS account_id UUID;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sp_merchant_devices_account_id_fkey' AND conrelid='sp_merchant_devices'::regclass) THEN
+    ALTER TABLE sp_merchant_devices ADD CONSTRAINT sp_merchant_devices_account_id_fkey
+      FOREIGN KEY (account_id) REFERENCES sp_merchant_accounts(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS sp_merchant_devices_one_phone_per_account_idx
+  ON sp_merchant_devices(merchant_id,account_id) WHERE account_id IS NOT NULL;
+
+ALTER TABLE sp_payment_notifications
+  ADD COLUMN IF NOT EXISTS device_id TEXT,
+  ADD COLUMN IF NOT EXISTS device_name TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS account_id UUID;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sp_payment_notifications_account_id_fkey' AND conrelid='sp_payment_notifications'::regclass) THEN
+    ALTER TABLE sp_payment_notifications ADD CONSTRAINT sp_payment_notifications_account_id_fkey
+      FOREIGN KEY (account_id) REFERENCES sp_merchant_accounts(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS sp_payment_notifications_account_idx
+  ON sp_payment_notifications(merchant_id,account_id,received_at DESC);
+
+ALTER TABLE sp_ledger ADD COLUMN IF NOT EXISTS account_id UUID;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='sp_ledger_account_id_fkey' AND conrelid='sp_ledger'::regclass) THEN
+    ALTER TABLE sp_ledger ADD CONSTRAINT sp_ledger_account_id_fkey
+      FOREIGN KEY (account_id) REFERENCES sp_merchant_accounts(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS sp_ledger_merchant_account_created_idx
+  ON sp_ledger(merchant_id,account_id,created_at DESC);
