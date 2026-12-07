@@ -24,7 +24,7 @@ function readTokenUser(value){
 if(!user&&token){user=readTokenUser(token);if(user)sessionStorage.setItem("superpay_user",JSON.stringify(user))}
 const $=id=>document.getElementById(id);
 function loginUrl(){return user?.role==="SUPER_ADMIN"?"/super-admin-login.html":"/login.html"}
-$("backDashboard").href=user?.role==="SUPER_ADMIN"?"/dashboard.html":"/balances.html";
+$("backDashboard").href=user?.role==="SUPER_ADMIN"?"/dashboard.html":"/admin-dashboard.html";
 function logout(){sessionStorage.removeItem("superpay_token");sessionStorage.removeItem("superpay_user");location.replace(loginUrl())}
 $("logout").onclick=logout;
 if(!token||!user||!["SUPER_ADMIN","ADMIN"].includes(user.role))location.replace(loginUrl());
