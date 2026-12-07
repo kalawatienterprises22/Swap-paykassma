@@ -109,7 +109,7 @@ module.exports = async (req,res) => {
     try{
       const scope = actor.role==="MERCHANT" ? "u.id=$1" : actor.role==="ADMIN" ? "u.parent_admin_id=$1" : "TRUE";
       const values=actor.role==="SUPER_ADMIN"?[]:[actor.sub];
-      const [summary,entries]=await Promise.all([
+      const [summary,entries,accountBreakdown]=await Promise.all([
         pool.query(
           `SELECT u.id AS merchant_id,u.user_id,u.display_name,
              COALESCE(SUM(l.amount_inr),0)::numeric(20,2) AS balance_inr,
@@ -124,10 +124,23 @@ module.exports = async (req,res) => {
         ),
         pool.query(
           `SELECT l.id,l.merchant_id,u.user_id,u.display_name,l.reference,l.entry_type,
-             l.amount_inr,l.description,l.created_at
+             l.amount_inr,l.description,l.created_at,l.account_id,a.account_name,a.provider_label
            FROM sp_ledger l JOIN sp_users u ON u.id=l.merchant_id
+           LEFT JOIN sp_merchant_accounts a ON a.id=l.account_id
            WHERE ${scope}
            ORDER BY l.created_at DESC LIMIT 300`,
+          values
+        ),
+        pool.query(
+          `SELECT a.id AS account_id,a.merchant_id,u.user_id,a.account_name,a.provider_label,
+             COALESCE(-SUM(l.amount_inr) FILTER (WHERE l.amount_inr<0),0)::numeric(20,2) AS total_debited,
+             COUNT(l.id)::integer AS transaction_count
+           FROM sp_merchant_accounts a
+           JOIN sp_users u ON u.id=a.merchant_id
+           LEFT JOIN sp_ledger l ON l.account_id=a.id AND l.merchant_id=a.merchant_id
+           WHERE ${scope} AND a.status='APPROVED'
+           GROUP BY a.id,a.merchant_id,u.user_id,a.account_name,a.provider_label
+           ORDER BY a.account_name`,
           values
         )
       ]);
@@ -143,7 +156,7 @@ module.exports = async (req,res) => {
         totals.reserved=Number(reserved.rows[0].reserved);
         totals.balance-=totals.reserved;
       }
-      return sendJson(res,200,{ok:true,merchants:summary.rows,entries:entries.rows,totals});
+      return sendJson(res,200,{ok:true,merchants:summary.rows,entries:entries.rows,account_breakdown:accountBreakdown.rows,totals});
     }catch(e){
       console.error("Balance read error:",e.message);
       return sendJson(res,500,{ok:false,message:e.code==="42703"?"Run the latest parent-admin migration in Neon SQL Editor first.":"Balance data unavailable"});
