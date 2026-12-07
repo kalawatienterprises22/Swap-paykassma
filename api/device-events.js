@@ -167,12 +167,18 @@ module.exports = async (req, res) => {
   const linkedDevice=deviceResult.rows[0]||null;
   const accountId=linkedDevice?.account_status==="APPROVED"?linkedDevice.account_id:null;
   const deviceName=linkedDevice?.device_name||"Unregistered phone";
-  const canAutoDebit=canClassifyPayment&&!!accountId;
-  const initialStatus=canClassifyPayment&&!accountId?"NEEDS_REVIEW":"PENDING";
+  // Never debit from a notification unless both the assigned approved account
+  // and a stable transaction reference are present. Amount-only notifications
+  // stay in review so notification refreshes cannot create repeated debits.
+  const canAutoDebit=canClassifyPayment&&!!accountId&&!!transactionReference;
+  const needsPaymentReview=canClassifyPayment&&(!accountId||!transactionReference);
+  const initialStatus=needsPaymentReview?"NEEDS_REVIEW":"PENDING";
   const initialNote=canClassifyPayment&&!accountId
     ?"Phone is not assigned to an approved Merchant payment account; no debit posted"
-    :canAutoDebit?"Incoming payment detected; checking Merchant balance"
-    :(incomingPayment&&!outgoingOrReversal?"Incoming payment text found, but a clear INR amount was not detected":"Stored for review; not classified as an incoming payment");
+    :canClassifyPayment&&!transactionReference
+      ?"Incoming payment amount detected, but no reliable UTR/transaction reference was found; manual review required and no debit posted"
+      :canAutoDebit?"Incoming payment detected with an approved account and transaction reference; checking Merchant balance"
+      :(incomingPayment&&!outgoingOrReversal?"Incoming payment text found, but a clear INR amount was not detected":"Stored for review; not classified as an incoming payment");
 
   const client = await pool.connect();
   try {
