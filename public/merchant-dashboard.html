@@ -32,6 +32,12 @@ table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:12px 10p
 .menu{display:none;border:0;background:none;font-size:21px}
 @media(max-width:850px){.sidebar{transform:translateX(-100%);transition:.2s}.sidebar.open{transform:translateX(0)}.main{margin-left:0}.menu{display:block}.stats{grid-template-columns:repeat(2,1fr)}.formgrid{grid-template-columns:1fr 1fr}.content{padding:15px}.top{padding:0 14px}}
 @media(max-width:520px){.row2{grid-template-columns:1fr}.formgrid{grid-template-columns:1fr}.top-right .rate{display:none}.value{font-size:21px}}
+
+/* Consistent professional dashboard navigation */
+header nav a, header .row a, header a[href*="dashboard"], header a[id*="back"], header a[id*="home"]{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:9px 14px;margin:3px 5px 3px 0;background:#1d4ed8;color:#fff!important;border:1px solid #3b82f6;border-radius:9px;text-decoration:none!important;font-weight:800!important;font-style:italic;letter-spacing:.15px;line-height:1.2;box-shadow:0 2px 5px #00000020;transition:background .18s ease,transform .18s ease}
+header nav a:hover, header .row a:hover, header a[href*="dashboard"]:hover, header a[id*="back"]:hover, header a[id*="home"]:hover{background:#1742a0;transform:translateY(-1px)}
+header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboard"]:focus-visible, header a[id*="back"]:focus-visible, header a[id*="home"]:focus-visible{outline:3px solid #fbbf24;outline-offset:2px}
+@media(max-width:600px){header nav{display:flex;flex-wrap:wrap;gap:6px}header nav a,header .row a{margin:2px 0}}
 </style>
 </head>
 <body>
