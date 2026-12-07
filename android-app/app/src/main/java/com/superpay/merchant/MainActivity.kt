@@ -149,6 +149,7 @@ class MainActivity : Activity() {
     private fun login() {
         val id = userId.text.toString().trim()
         val pass = password.text.toString()
+        val phoneLabel = deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80)
         if (id.isBlank() || pass.isBlank()) { status.text = "Enter your Merchant User ID and password."; return }
         status.text = "Signing in…"
         Thread {
@@ -164,7 +165,7 @@ class MainActivity : Activity() {
                     .putString("token", response.getString("token"))
                     .putString("user_id", user.optString("user_id", id))
                     .putString("device_id", prefs.getString("device_id", null) ?: UUID.randomUUID().toString())
-                    .putString("device_name", deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80))
+                    .putString("device_name", phoneLabel)
                     .apply()
                 runOnUiThread {
                     password.text.clear()
