@@ -28,6 +28,25 @@ module.exports = async (req, res) => {
   const body = req.body || {};
   const pool = getPool();
 
+  if (req.method === "GET" && String(req.query?.my_accounts || "") === "1") {
+    if (actor.role !== "MERCHANT") return sendJson(res,403,{ok:false,message:"Merchant account selection is only available in the Merchant APK"});
+    const deviceId=String(req.query?.device_id||"").slice(0,80);
+    try {
+      const result=await pool.query(
+        `SELECT a.id,a.account_name,a.provider_key,a.provider_label,a.status,
+                d.device_id AS assigned_device_id,d.device_name AS assigned_device_name
+         FROM sp_merchant_accounts a
+         LEFT JOIN sp_merchant_devices d ON d.merchant_id=a.merchant_id AND d.account_id=a.id
+         WHERE a.merchant_id=$1 AND a.status='APPROVED'
+         ORDER BY a.submitted_at,a.account_name`,
+        [actor.sub]
+      );
+      return sendJson(res,200,{ok:true,accounts:result.rows.map(a=>({...a,available:!a.assigned_device_id||a.assigned_device_id===deviceId,assigned_to_this_device:!!a.assigned_device_id&&a.assigned_device_id===deviceId}))});
+    } catch(error) {
+      console.error("Merchant account list error:",error.message);
+      return sendJson(res,500,{ok:false,message:"Unable to load approved payment accounts"});
+    }
+  }
   if (req.method === "GET" && String(req.query?.devices || "") === "1") {
     if (actor.role === "MERCHANT") return sendJson(res,403,{ok:false,message:"Admin device monitoring access required"});
     const scope = actor.role === "ADMIN" ? "AND u.parent_admin_id=$1" : "";
