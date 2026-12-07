@@ -211,7 +211,7 @@ class MainActivity : Activity() {
 
     private fun loadAccounts() {
         val token = prefs.getString("token", null) ?: return
-        val deviceId = prefs.getString("device_id", null) ?: return
+        val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
         Thread {
             try {
                 val response = requestGet("/api/device-events?my_accounts=1&device_id=" + Uri.encode(deviceId), token)
@@ -226,10 +226,10 @@ class MainActivity : Activity() {
                     accountItems = available
                     val labels = available.map { it.optString("account_name") + " · " + it.optString("provider_label") }
                     suppressAccountSelection = true
-                    accountSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels.ifEmpty { listOf("No approved accounts available") })
+                    accountSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Select payment account for this phone") + labels)
                     val savedId = prefs.getString("account_id", null)
                     val savedIndex = available.indexOfFirst { it.optString("id") == savedId }
-                    if (savedIndex >= 0) accountSpinner.setSelection(savedIndex)
+                    if (savedIndex >= 0) accountSpinner.setSelection(savedIndex + 1) else accountSpinner.setSelection(0)
                     suppressAccountSelection = false
                     if (available.isEmpty()) {
                         status.text = "No free approved payment account is available. Add/approve accounts in Merchant Dashboard, or unassign an account from another phone."
