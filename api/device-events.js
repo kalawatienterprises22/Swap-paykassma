@@ -54,11 +54,12 @@ module.exports = async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT u.id AS merchant_id,u.user_id,u.display_name,
-                d.device_id,d.device_name,d.device_model,d.app_version,d.source_package,
+                d.device_id,d.device_name,d.device_model,d.app_version,d.source_package,d.account_id,a.account_name,a.provider_label,
                 d.last_seen_at,d.last_ip,
                 (d.last_seen_at >= now() - interval '3 minutes') AS online
          FROM sp_users u
          LEFT JOIN sp_merchant_devices d ON d.merchant_id=u.id
+         LEFT JOIN sp_merchant_accounts a ON a.id=d.account_id
          WHERE u.role='MERCHANT' ${scope}
          ORDER BY u.display_name NULLS LAST,u.user_id`,
         values
@@ -66,7 +67,7 @@ module.exports = async (req, res) => {
       return sendJson(res,200,{ok:true,devices:result.rows,online_count:result.rows.filter(x=>x.online).length});
     } catch (error) {
       console.error("Merchant device status read error:",error.message);
-      return sendJson(res,500,{ok:false,message:"Unable to load merchant device status. Run the merchant-device-presence.sql migration first."});
+      return sendJson(res,500,{ok:false,message:"Unable to load merchant device status. Run the merchant-multi-device-dashboard.sql migration first."});
     }
   }
 
