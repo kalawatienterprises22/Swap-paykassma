@@ -93,24 +93,31 @@ module.exports = async (req, res) => {
     if (actor.role !== "MERCHANT") return sendJson(res,403,{ok:false,message:"Only merchant APK sessions can send device heartbeat"});
     const deviceId=String(body.device_id||"").slice(0,80);
     const deviceName=String(body.device_name||"").trim().slice(0,80);
+    const accountId=String(body.account_id||"").trim()||null;
     const deviceModel=String(body.device_model||"").slice(0,120);
     const appVersion=String(body.app_version||"").slice(0,40);
     if (!/^[a-zA-Z0-9._:-]{8,80}$/.test(deviceId)) return sendJson(res,400,{ok:false,message:"Invalid device identifier"});
     const forwarded=String(req.headers["x-forwarded-for"]||"").split(",")[0].trim();
     const ip=forwarded || String(req.socket?.remoteAddress||"").slice(0,64) || null;
     try {
+      if(accountId) {
+        if(!/^[0-9a-f-]{36}$/i.test(accountId)) return sendJson(res,400,{ok:false,message:"Invalid payment account"});
+        const approved=await pool.query("SELECT id FROM sp_merchant_accounts WHERE id=$1 AND merchant_id=$2 AND status='APPROVED'",[accountId,actor.sub]);
+        if(!approved.rowCount) return sendJson(res,403,{ok:false,message:"Choose an approved payment account belonging to this Merchant"});
+      }
       await pool.query(
         `INSERT INTO sp_merchant_devices
-          (merchant_id,device_id,device_name,device_model,app_version,source_package,last_seen_at,last_ip,updated_at)
-         VALUES($1,$2,$3,$4,$5,$6,now(),$7,now())
+          (merchant_id,device_id,device_name,device_model,app_version,source_package,account_id,last_seen_at,last_ip,updated_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,now(),$8,now())
          ON CONFLICT(merchant_id,device_id) DO UPDATE SET
            device_name=EXCLUDED.device_name,device_model=EXCLUDED.device_model,
-           app_version=EXCLUDED.app_version,last_seen_at=now(),
-           last_ip=EXCLUDED.last_ip,updated_at=now()`,
-        [actor.sub,deviceId,deviceName,deviceModel,appVersion,null,ip]
+           app_version=EXCLUDED.app_version,account_id=EXCLUDED.account_id,
+           last_seen_at=now(),last_ip=EXCLUDED.last_ip,updated_at=now()`,
+        [actor.sub,deviceId,deviceName,deviceModel,appVersion,null,accountId,ip]
       );
-      return sendJson(res,200,{ok:true,online:true,last_seen_at:new Date().toISOString()});
+      return sendJson(res,200,{ok:true,online:true,account_id:accountId,last_seen_at:new Date().toISOString()});
     } catch(error) {
+      if(error.code==="23505") return sendJson(res,409,{ok:false,message:"This payment account is already linked to another phone. Select a different account or unlink it from the other device first."});
       console.error("Merchant device heartbeat error:",error.message);
       return sendJson(res,500,{ok:false,message:"Unable to update merchant device status"});
     }
