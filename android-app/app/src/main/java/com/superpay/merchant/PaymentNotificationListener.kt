@@ -80,11 +80,12 @@ class PaymentNotificationListener : NotificationListenerService() {
 
         val extras = sbn.notification.extras
         val title = extras.getCharSequence("android.title")?.toString()?.take(200).orEmpty()
-        val text = listOf(
-            extras.getCharSequence("android.text")?.toString(),
-            extras.getCharSequence("android.bigText")?.toString(),
-            extras.getCharSequence("android.subText")?.toString()
-        ).filterNotNull().joinToString(" ").replace(Regex("\\s+"), " ").trim().take(4000)
+        val textParts = mutableListOf<String>()
+        listOf("android.text", "android.bigText", "android.subText", "android.infoText")
+            .forEach { key -> extras.getCharSequence(key)?.toString()?.let { textParts.add(it) } }
+        extras.getCharSequenceArray("android.textLines")?.forEach { textParts.add(it.toString()) }
+        sbn.notification.tickerText?.toString()?.let { textParts.add(it) }
+        val text = textParts.joinToString(" ").replace(Regex("\\s+"), " ").trim().take(4000)
 
         if (text.length < 3 || sensitiveSignal.containsMatchIn(title + " " + text) ||
             !paymentSignal.containsMatchIn(title + " " + text)) return
