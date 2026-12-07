@@ -19,7 +19,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("paykassma_session", MODE_PRIVATE) }
     private lateinit var userId: EditText
     private lateinit var password: EditText
+    private lateinit var deviceName: EditText
     private lateinit var status: TextView
+    private lateinit var dashboardButton: Button
     private val heartbeatHandler = Handler(Looper.getMainLooper())
     private val heartbeatTask = object : Runnable {
         override fun run() {
@@ -36,85 +38,114 @@ class MainActivity : Activity() {
         }
         root.addView(TextView(this).apply {
             text = "Paykassma Merchant"
-            textSize = 24f
+            textSize = 25f
         })
         root.addView(TextView(this).apply {
-            text = "Sign in with your Paykassma Merchant account. After Notification Access is enabled, Paykassma reads payment push notifications from all supported apps together: Google Pay, PhonePe, BharatPe and Paytm Business. SMS access is not required."
+            text = "One APK for all your phones. Each phone is registered separately, while payments are posted only to the Merchant account signed in on that phone. Push notifications from Google Pay, PhonePe, BharatPe and Paytm Business are monitored together. SMS access is not required."
             textSize = 14f
+            setPadding(0, 10, 0, 14)
         })
-        userId = EditText(this).apply {
-            hint = "Merchant User ID"
+        root.addView(TextView(this).apply { text = "This phone's name"; textSize = 13f })
+        deviceName = EditText(this).apply {
+            hint = "Example: Shop 1 / Counter 2"
             isSingleLine = true
+            setText(prefs.getString("device_name", defaultDeviceName()))
         }
-        password = EditText(this).apply {
-            hint = "Password"
-            inputType = 129
-            isSingleLine = true
-        }
+        root.addView(deviceName)
+        root.addView(Button(this).apply {
+            text = "Save Phone Name"
+            setOnClickListener {
+                val label = deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80)
+                prefs.edit().putString("device_name", label).apply()
+                status.text = "This phone is saved as: $label"
+                sendHeartbeat()
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Merchant account login"
+            textSize = 13f
+            setPadding(0, 12, 0, 0)
+        })
+        userId = EditText(this).apply { hint = "Merchant User ID"; isSingleLine = true }
+        password = EditText(this).apply { hint = "Password"; inputType = 129; isSingleLine = true }
         root.addView(userId)
         root.addView(password)
         root.addView(Button(this).apply {
             text = "Merchant Login"
             setOnClickListener { login() }
         })
+        dashboardButton = Button(this).apply {
+            text = "Open Merchant Dashboard"
+            setOnClickListener { openDashboard() }
+            isEnabled = !prefs.getString("token", null).isNullOrBlank()
+        }
+        root.addView(dashboardButton)
         root.addView(Button(this).apply {
             text = "Enable Push Notification Access"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
+            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         })
         root.addView(Button(this).apply {
-            text = "Open Paykassma Dashboard"
+            text = "Logout This Phone"
             setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$baseUrl/login.html")))
+                prefs.edit().remove("token").remove("user_id").apply()
+                dashboardButton.isEnabled = false
+                status.text = "This phone is logged out. Its device identity is retained. Sign in with the correct Merchant account."
             }
         })
-        status = TextView(this).apply {
-            textSize = 14f
-            setPadding(0, 18, 0, 0)
-        }
+        status = TextView(this).apply { textSize = 14f; setPadding(0, 18, 0, 0) }
         root.addView(status)
         setContentView(ScrollView(this).apply { addView(root) })
         if (prefs.getString("token", null) != null) {
             userId.setText(prefs.getString("user_id", ""))
-            status.text = "Merchant session saved. Enable Push Notification Access if it is not already enabled."
+            status.text = "Signed in as Merchant ${prefs.getString("user_id", "")}. Dashboard is ready. Enable Android Notification Access to read payment push notifications."
         } else {
-            status.text = "Sign in to connect this phone to your Merchant account."
+            status.text = "Sign in with the Merchant account whose balance should be debited on this phone."
         }
     }
+
+    private fun defaultDeviceName(): String = "${Build.MANUFACTURER} ${Build.MODEL}".trim().take(80)
 
     private fun login() {
         val id = userId.text.toString().trim()
         val pass = password.text.toString()
-        if (id.isBlank() || pass.isBlank()) {
-            status.text = "Enter your Merchant User ID and password."
-            return
-        }
+        if (id.isBlank() || pass.isBlank()) { status.text = "Enter your Merchant User ID and password."; return }
         status.text = "Signing in…"
         Thread {
             try {
-                val response = request("/api/login", JSONObject()
-                    .put("user_id", id)
-                    .put("password", pass)
-                    .put("login_type", "standard"))
+                val response = request("/api/login", JSONObject().put("user_id", id).put("password", pass).put("login_type", "standard"))
                 val user = response.optJSONObject("user")
-                if (!response.optBoolean("ok") || user == null) {
-                    throw Exception(response.optString("message", "Login failed"))
-                }
-                if (user.optString("role") != "MERCHANT") {
-                    throw Exception("This app accepts Merchant accounts only.")
-                }
+                if (!response.optBoolean("ok") || user == null) throw Exception(response.optString("message", "Login failed"))
+                if (user.optString("role") != "MERCHANT") throw Exception("This app accepts Merchant accounts only.")
                 prefs.edit()
                     .putString("token", response.getString("token"))
                     .putString("user_id", user.optString("user_id", id))
+                    .putString("device_id", prefs.getString("device_id", null) ?: UUID.randomUUID().toString())
+                    .putString("device_name", deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80))
                     .apply()
                 runOnUiThread {
                     password.text.clear()
-                    status.text = "Merchant login successful. Push notifications from all four supported apps can now be monitored after Android Notification Access is enabled."
+                    dashboardButton.isEnabled = true
+                    status.text = "Login successful. This phone is registered separately as ${prefs.getString("device_name", "")}. Payments here will debit Merchant account ${user.optString("user_id", id)}."
+                    sendHeartbeat()
                 }
-            } catch (e: Exception) {
-                runOnUiThread { status.text = e.message ?: "Login failed." }
-            }
+            } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Login failed." } }
+        }.start()
+    }
+
+    private fun openDashboard() {
+        val token = prefs.getString("token", null)
+        if (token.isNullOrBlank()) { status.text = "Please sign in to your Merchant account first."; return }
+        status.text = "Creating secure dashboard link…"
+        Thread {
+            try {
+                val response = request("/api/dashboard-ticket", JSONObject(), token)
+                if (!response.optBoolean("ok")) throw Exception(response.optString("message", "Unable to open dashboard"))
+                val link = response.getString("url")
+                runOnUiThread {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                    status.text = "Opening your signed-in Merchant Dashboard in the browser."
+                }
+            } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Unable to open Merchant Dashboard." } }
         }.start()
     }
 
@@ -123,7 +154,6 @@ class MainActivity : Activity() {
         heartbeatHandler.removeCallbacks(heartbeatTask)
         heartbeatHandler.post(heartbeatTask)
     }
-
     override fun onPause() {
         heartbeatHandler.removeCallbacks(heartbeatTask)
         super.onPause()
@@ -131,38 +161,28 @@ class MainActivity : Activity() {
 
     private fun sendHeartbeat() {
         val token = prefs.getString("token", null) ?: return
-        val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also {
-            prefs.edit().putString("device_id", it).apply()
-        }
+        val deviceId = prefs.getString("device_id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device_id", it).apply() }
+        val label = prefs.getString("device_name", defaultDeviceName()) ?: defaultDeviceName()
         Thread {
             try {
                 request("/api/device-events", JSONObject()
-                    .put("action", "heartbeat")
-                    .put("device_id", deviceId)
+                    .put("action", "heartbeat").put("device_id", deviceId).put("device_name", label)
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
-                    .put("app_version", "1.1.0"), token)
-            } catch (_: Exception) {
-                // Dashboard marks the device offline when heartbeats stop.
-            }
+                    .put("app_version", "0.3.0"), token)
+            } catch (_: Exception) { }
         }.start()
     }
 
     private fun request(path: String, body: JSONObject, token: String? = null): JSONObject {
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 15000
-            readTimeout = 15000
-            doOutput = true
+            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 15000; doOutput = true
             setRequestProperty("Content-Type", "application/json")
             if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
         }
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
-            val text = stream.bufferedReader().use { it.readText() }
-            return JSONObject(text)
-        } finally {
-            connection.disconnect()
-        }
+            return JSONObject(stream.bufferedReader().use { it.readText() })
+        } finally { connection.disconnect() }
     }
 }
