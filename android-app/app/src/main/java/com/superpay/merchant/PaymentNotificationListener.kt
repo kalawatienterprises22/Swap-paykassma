@@ -12,7 +12,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 class PaymentNotificationListener : NotificationListenerService() {
-    private val baseUrl = "https://swappaykassma.vercel.app"
+    private val baseUrl = "https://swappaykassma-git-preview-staff-company-verification-siteseva.vercel.app"
     private val allowed = setOf(
         "com.google.android.apps.nbu.paisa.user",
         "com.phonepe.app",
