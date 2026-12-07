@@ -78,6 +78,15 @@ class MainActivity : Activity() {
             text = "Refresh Approved Payment Accounts"
             setOnClickListener { loadAccounts() }
         })
+        root.addView(Button(this).apply {
+            text = "Unlink Payment Account from This Phone"
+            setOnClickListener {
+                prefs.edit().remove("account_id").apply()
+                sendHeartbeat()
+                loadAccounts()
+                status.text = "Payment account unlinked from this phone."
+            }
+        })
         accountSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -203,6 +212,7 @@ class MainActivity : Activity() {
             try {
                 request("/api/device-events", JSONObject()
                     .put("action", "heartbeat").put("device_id", deviceId).put("device_name", label)
+                    .put("account_id", prefs.getString("account_id", null))
                     .put("device_model", "${Build.MANUFACTURER} ${Build.MODEL}".take(120))
                     .put("app_version", "0.3.0"), token)
             } catch (_: Exception) { }
