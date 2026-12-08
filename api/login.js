@@ -55,7 +55,7 @@ module.exports = async (req, res) => {
         }
         if(usedRecovery){
           await client.query(
-            `UPDATE sp_merchant_2fa SET recovery_hashes=COALESCE((SELECT jsonb_agg(value) FROM jsonb_array_elements_text(recovery_hashes) AS value WHERE value<>$2),'[]'::jsonb),
+            `UPDATE sp_merchant_2fa SET recovery_hashes=COALESCE((SELECT jsonb_agg(elem.code_hash) FROM jsonb_array_elements_text(recovery_hashes) AS elem(code_hash) WHERE elem.code_hash<>$2),'[]'::jsonb),
              failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1`,
             [claims.sub,usedRecovery]
           );
