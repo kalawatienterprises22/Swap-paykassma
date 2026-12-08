@@ -66,7 +66,7 @@ module.exports = async (req, res) => {
         await client.query("COMMIT");
       }catch(error){await client.query("ROLLBACK");throw error;}
       finally{client.release();}
-      const token=createToken(authenticatedUser);
+      const token=createToken(authenticatedUser,{mfaVerified:true});
       return sendJson(res,200,{ok:true,message:"Login successful",token,user:{
         id:authenticatedUser.id,user_id:authenticatedUser.user_id,display_name:authenticatedUser.display_name,role:authenticatedUser.role
       }});
@@ -89,7 +89,7 @@ module.exports = async (req, res) => {
       );
       if(!claimed.rowCount) return sendJson(res,410,{ok:false,message:"Dashboard link expired or already used. Return to the APK and tap Open Merchant Dashboard again."});
       const user=claimed.rows[0];
-      return sendJson(res,200,{ok:true,token:createToken(user),user:{id:user.id,user_id:user.user_id,display_name:user.display_name,role:user.role}});
+      return sendJson(res,200,{ok:true,token:createToken(user,{mfaVerified:true}),user:{id:user.id,user_id:user.user_id,display_name:user.display_name,role:user.role}});
     }
 
     if (login_type === "app_dashboard_ticket") {
