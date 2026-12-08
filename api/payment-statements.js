@@ -1,6 +1,7 @@
 const { getPool } = require("./_lib/db");
 const { sendJson, allowMethods } = require("./_lib/http");
 const { verifyAdminToken } = require("./_lib/auth");
+const crypto = require("crypto");
 
 function parseCsv(text) {
   const rows=[]; let row=[], cell="", quoted=false;
@@ -76,7 +77,8 @@ module.exports=async(req,res)=>{
    const dir=direction(row);
    const dt=parseDate(pick(row,["date","transactiondate","txndate","valuedate","timestamp"]));
    const desc=pick(row,["narration","description","remarks","details","particulars","transactiondetails"]).slice(0,1000);
-   prepared.push({amount,ref:ref.slice(0,120),dir,dt,desc});
+   const stableRef=ref.slice(0,120)||("NOREF-"+crypto.createHash("sha256").update([amount.toFixed(2),dir,dt||"",desc].join("|")).digest("hex").slice(0,24));
+   prepared.push({amount,ref:stableRef,dir,dt,desc});
   }
   if(!prepared.length)return sendJson(res,400,{ok:false,message:"No valid amount rows found. CSV must include Amount and transaction reference columns."});
   if(prepared.length>5000)return sendJson(res,400,{ok:false,message:"Maximum 5,000 statement rows per upload"});
@@ -115,7 +117,7 @@ module.exports=async(req,res)=>{
    const ref="STMT-"+r.account_id+"-"+(r.transaction_reference||r.id).replace(/[^A-Za-z0-9_-]/g,"").slice(0,70);
    const prior=await client.query("SELECT id FROM sp_ledger WHERE merchant_id=$1 AND reference=$2",[r.merchant_id,ref]);
    if(prior.rowCount){await client.query("UPDATE sp_payment_statement_rows SET status='MATCHED_AUTO_DEBITED',ledger_entry_id=$2 WHERE id=$1",[r.id,prior.rows[0].id]);await client.query("COMMIT");return sendJson(res,200,{ok:true,duplicate:true});}
-   const bal=await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS balance FROM sp_ledger WHERE merchant_id=$1 FOR UPDATE",[r.merchant_id]);
+   const bal=await client.query("SELECT COALESCE(SUM(amount_inr),0)::numeric AS balance FROM sp_ledger WHERE merchant_id=$1",[r.merchant_id]);
    if(Number(bal.rows[0].balance)+0.000001<Number(r.amount_inr)){await client.query("ROLLBACK");return sendJson(res,409,{ok:false,message:"Insufficient Paykassma balance; no debit posted"});}
    const entry=await client.query("INSERT INTO sp_ledger(merchant_id,reference,entry_type,amount_inr,description,created_by,account_id) VALUES($1,$2,'PAYMENT',$3,$4,$5,$6) RETURNING id",[r.merchant_id,ref,-Number(r.amount_inr),("Statement-approved debit · "+(r.transaction_reference||"No UTR")+" · "+r.description).slice(0,240),actor.sub,r.account_id]);
    await client.query("UPDATE sp_payment_statement_rows SET status='STATEMENT_DEBITED',ledger_entry_id=$2,review_note='Admin approved debit from uploaded statement' WHERE id=$1",[r.id,entry.rows[0].id]);
