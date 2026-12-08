@@ -286,8 +286,8 @@ module.exports = async (req, res) => {
         return sendJson(res, 400, { ok: false, message: "Enter your current password and a new password of 12-72 characters." });
       }
       const account = await pool.query("SELECT password_hash, role, status FROM sp_users WHERE id=$1", [actor.sub]);
-      if (!account.rowCount || account.rows[0].status !== "ACTIVE" || !["ADMIN", "SUPER_ADMIN"].includes(account.rows[0].role)) {
-        return sendJson(res, 403, { ok: false, message: "Active Admin account required." });
+      if (!account.rowCount || account.rows[0].status !== "ACTIVE" || !["ADMIN", "SUPER_ADMIN", "MERCHANT"].includes(account.rows[0].role)) {
+        return sendJson(res, 403, { ok: false, message: "Active account required." });
       }
       const validCurrent = await bcrypt.compare(currentPassword, account.rows[0].password_hash);
       if (!validCurrent) return sendJson(res, 400, { ok: false, message: "Current password is incorrect." });
