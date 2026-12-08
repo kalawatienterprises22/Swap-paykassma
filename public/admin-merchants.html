@@ -61,7 +61,13 @@ $("copyInvite").onclick=async()=>{try{await navigator.clipboard.writeText($("inv
 (async()=>{
  try{
   user=JSON.parse(sessionStorage.getItem("superpay_user")||"null");
+  // Use the signed token as the source of truth; cached role data may be stale.
+  let tokenRole=null;
+  try{const part=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");const claims=JSON.parse(decodeURIComponent(Array.from(atob(part),ch=>"%"+ch.charCodeAt(0).toString(16).padStart(2,"0")).join("")));tokenRole=claims.role||null;}catch{}
+  if(tokenRole)user={...(user||{}),role:tokenRole};
   if(!token||!user||!["ADMIN","SUPER_ADMIN"].includes(user.role))return logout();
+  $("homeLink").href=user.role==="ADMIN"?"/admin-dashboard.html":"/dashboard.html";
+  $("homeLink").textContent=user.role==="ADMIN"?"Admin Dashboard":"Super Admin Dashboard";
   if(user.role==="ADMIN"){
    $("heading").textContent="My Merchants";$("intro").textContent="यहाँ बनाए गए Merchant अपने-आप आपके Admin खाते से जुड़ेंगे। दूसरे Admin के Merchant आपको नहीं दिखेंगे।";
    $("invitePanel").style.display="block";$("actionHead").textContent="Access";
