@@ -203,7 +203,7 @@ module.exports = async (req, res) => {
     if(merchant.role!=="MERCHANT"||!merchant.sub) return sendJson(res,403,{ok:false,message:"Merchant access required"});
     try{
       const pool=getPool();
-      const account=await pool.query("SELECT id,password_hash FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE' LIMIT 1",[merchant.sub]);
+      const account=await pool.query("SELECT id,user_id,display_name,role,password_hash FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE' LIMIT 1",[merchant.sub]);
       if(!account.rowCount) return sendJson(res,403,{ok:false,message:"Merchant account is not active"});
       const {generateSecret,matchTotpStep,verifyTotp,encryptSecret,decryptSecret,recoveryHash,createRecoveryCodes,provisioningUri}=require("../_lib/totp");
       if(req.method==="GET"){
