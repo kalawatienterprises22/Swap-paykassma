@@ -193,6 +193,72 @@ module.exports = async (req, res) => {
     }
   }
 
+  // Merchant two-factor authentication: encrypted TOTP secret, one-time recovery codes, and password re-check for changes.
+  if ((req.method === "GET" && req.query?.action === "merchant_2fa_status") ||
+      (req.method === "POST" && ["merchant_2fa_setup","merchant_2fa_confirm","merchant_2fa_disable"].includes(req.body?.action))) {
+    const header=req.headers.authorization||"", token=header.startsWith("Bearer ")?header.slice(7):"";
+    if(!token) return sendJson(res,401,{ok:false,message:"Authentication required"});
+    let merchant;
+    try{merchant=await verifyAdminToken(token)}catch{return sendJson(res,401,{ok:false,message:"Invalid or expired session"})}
+    if(merchant.role!=="MERCHANT"||!merchant.sub) return sendJson(res,403,{ok:false,message:"Merchant access required"});
+    try{
+      const pool=getPool();
+      const account=await pool.query("SELECT id,password_hash FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE' LIMIT 1",[merchant.sub]);
+      if(!account.rowCount) return sendJson(res,403,{ok:false,message:"Merchant account is not active"});
+      const {generateSecret,verifyTotp,encryptSecret,decryptSecret,recoveryHash,createRecoveryCodes,provisioningUri}=require("../_lib/totp");
+      if(req.method==="GET"){
+        const state=await pool.query("SELECT enabled_at,pending_expires_at FROM sp_merchant_2fa WHERE merchant_id=$1",[merchant.sub]);
+        const row=state.rows[0];
+        return sendJson(res,200,{ok:true,enabled:!!row?.enabled_at,setup_pending:!!row?.pending_expires_at&&new Date(row.pending_expires_at)>new Date()});
+      }
+      const action=req.body.action;
+      if(action==="merchant_2fa_setup"){
+        if(typeof req.body.current_password!=="string"||!await bcrypt.compare(req.body.current_password,account.rows[0].password_hash))
+          return sendJson(res,401,{ok:false,message:"Current password is incorrect"});
+        const secret=generateSecret();
+        await pool.query(
+          `INSERT INTO sp_merchant_2fa(merchant_id,pending_secret_enc,pending_expires_at,updated_at)
+           VALUES($1,$2,now()+interval '10 minutes',now())
+           ON CONFLICT(merchant_id) DO UPDATE SET pending_secret_enc=EXCLUDED.pending_secret_enc,
+           pending_expires_at=EXCLUDED.pending_expires_at,updated_at=now()`,
+          [merchant.sub,encryptSecret(secret)]
+        );
+        return sendJson(res,200,{ok:true,secret,otpauth_uri:provisioningUri(secret,merchant.userId),expires_in_minutes:10});
+      }
+      if(action==="merchant_2fa_confirm"){
+        const pending=await pool.query("SELECT pending_secret_enc FROM sp_merchant_2fa WHERE merchant_id=$1 AND pending_expires_at>now() AND enabled_at IS NULL",[merchant.sub]);
+        if(!pending.rowCount) return sendJson(res,400,{ok:false,message:"Authenticator setup expired. Start setup again."});
+        const secret=decryptSecret(pending.rows[0].pending_secret_enc);
+        if(!verifyTotp(secret,req.body.code)) return sendJson(res,400,{ok:false,message:"The 6-digit code is incorrect. Check your phone time and try again."});
+        const recoveryCodes=createRecoveryCodes(), hashes=recoveryCodes.map(recoveryHash);
+        await pool.query(
+          `UPDATE sp_merchant_2fa SET secret_enc=pending_secret_enc,pending_secret_enc=NULL,pending_expires_at=NULL,
+           enabled_at=now(),recovery_hashes=$2::jsonb,failed_attempts=0,locked_until=NULL,updated_at=now()
+           WHERE merchant_id=$1`,
+          [merchant.sub,JSON.stringify(hashes)]
+        );
+        return sendJson(res,200,{ok:true,message:"Two-step verification enabled. Save these recovery codes now.",recovery_codes:recoveryCodes});
+      }
+      if(action==="merchant_2fa_disable"){
+        if(typeof req.body.current_password!=="string"||!await bcrypt.compare(req.body.current_password,account.rows[0].password_hash))
+          return sendJson(res,401,{ok:false,message:"Current password is incorrect"});
+        const state=await pool.query("SELECT secret_enc,recovery_hashes,enabled_at FROM sp_merchant_2fa WHERE merchant_id=$1",[merchant.sub]);
+        if(!state.rowCount||!state.rows[0].enabled_at) return sendJson(res,400,{ok:false,message:"Two-step verification is not enabled"});
+        const row=state.rows[0], code=String(req.body.code||"");
+        let valid=false;
+        try{valid=verifyTotp(decryptSecret(row.secret_enc),code)}catch{}
+        let usedHash=null;
+        if(!valid){
+          const candidate=recoveryHash(code);
+          if(Array.isArray(row.recovery_hashes)&&row.recovery_hashes.includes(candidate)){valid=true;usedHash=candidate;}
+        }
+        if(!valid) return sendJson(res,400,{ok:false,message:"Enter a valid authenticator or unused recovery code"});
+        await pool.query("UPDATE sp_merchant_2fa SET secret_enc=NULL,pending_secret_enc=NULL,pending_expires_at=NULL,enabled_at=NULL,recovery_hashes='[]'::jsonb,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[merchant.sub]);
+        return sendJson(res,200,{ok:true,message:"Two-step verification disabled"});
+      }
+    }catch(error){console.error("Merchant 2FA settings error:",error);return sendJson(res,500,{ok:false,message:"Unable to update two-step verification"});}
+  }
+
   // Merchant share link: use the referring Admin's active referral code, but always publish the clean Paykassma domain.
   if (req.method === "GET" && req.query?.action === "merchant_referral_link") {
     const header = req.headers.authorization || "";
