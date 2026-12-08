@@ -282,16 +282,51 @@ function downloadStatement(){
  let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="paykassma-statement.csv";a.click();URL.revokeObjectURL(a.href);
 }
 
-function initMerchantPreferences(){
- const defaults={language:"en",timezone:"Asia/Kolkata",theme:"light",tooltips:true};let prefs={...defaults};
- try{prefs={...defaults,...JSON.parse(localStorage.getItem("sp_merchant_preferences")||"{}")}}catch{}
- const language=$("merchantLanguage"),timezone=$("merchantTimezone"),theme=$("merchantTheme"),tips=$("merchantTooltips");
- if(language)language.value=prefs.language;if(timezone)timezone.value=prefs.timezone;if(theme)theme.value=prefs.theme;if(tips)tips.checked=!!prefs.tooltips;
- const savePrefs=()=>{prefs={language:language?.value||"en",timezone:timezone?.value||"Asia/Kolkata",theme:theme?.value||"light",tooltips:!!tips?.checked};localStorage.setItem("sp_merchant_preferences",JSON.stringify(prefs));applyMerchantPreferences(prefs);const s=$("merchantPreferenceStatus");if(s)s.textContent="Preferences saved on this device."};
- [language,timezone,theme,tips].forEach(el=>el?.addEventListener("change",savePrefs));applyMerchantPreferences(prefs);
+let merchantPreferences={language:"en",timezone:"Asia/Kolkata",theme:"light",tooltips:true};
+function applyMerchantPreferences(p){
+ document.body.classList.toggle("merchant-dark",p.theme==="dark"||(p.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches));
+ document.documentElement.lang=p.language==="hi"?"hi":"en";
+ const t=$("merchantTooltipStatus");if(t)t.textContent=p.tooltips?"Helpful hints are enabled.":"Helpful hints are hidden.";
+ document.querySelectorAll("[title]").forEach(el=>{
+  if(!p.tooltips){if(!Object.prototype.hasOwnProperty.call(el.dataset,"savedTitle"))el.dataset.savedTitle=el.getAttribute("title")||"";el.removeAttribute("title");}
+  else if(Object.prototype.hasOwnProperty.call(el.dataset,"savedTitle")){if(el.dataset.savedTitle)el.setAttribute("title",el.dataset.savedTitle);delete el.dataset.savedTitle;}
+ });
 }
-function applyMerchantPreferences(p){document.body.classList.toggle("merchant-dark",p.theme==="dark"||(p.theme==="system"&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches));document.documentElement.lang=p.language==="hi"?"hi":"en";const t=$("merchantTooltipStatus");if(t)t.textContent=p.tooltips?"Helpful hints are enabled on this device.":"Helpful hints are hidden on this device.";document.querySelectorAll("[title]").forEach(el=>{if(!p.tooltips)el.dataset.savedTitle=el.title;else if(el.dataset.savedTitle){el.title=el.dataset.savedTitle;delete el.dataset.savedTitle}})}
+async function saveMerchantPreferences(){
+ const status=$("merchantPreferenceStatus");
+ const next={language:$("merchantLanguage")?.value||"en",timezone:$("merchantTimezone")?.value||"Asia/Kolkata",theme:$("merchantTheme")?.value||"light",tooltips:!!$("merchantTooltips")?.checked};
+ applyMerchantPreferences(next);
+ if(status)status.textContent="Saving preferences to your account…";
+ try{
+  const token=sessionStorage.getItem("superpay_token");
+  const response=await fetch("/api/merchant-settings",{method:"PUT",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(next)});
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.message||"Could not save preferences");
+  merchantPreferences=data.preferences;
+  if(status)status.textContent="Preferences saved to your merchant account.";
+ }catch(error){if(status)status.textContent=(error.message||"Save failed")+". Your changes are active on this device only until saved.";}
+}
+async function initMerchantPreferences(){
+ const status=$("merchantPreferenceStatus");
+ if(status)status.textContent="Loading account preferences…";
+ try{
+  const token=sessionStorage.getItem("superpay_token");
+  const response=await fetch("/api/merchant-settings",{headers:{Authorization:"Bearer "+token}});
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error(data.message||"Could not load preferences");
+  merchantPreferences={...merchantPreferences,...data.preferences};
+ }catch(error){if(status)status.textContent="Could not load saved preferences. Defaults are shown; changes may not sync.";}
+ const p=merchantPreferences;
+ if($("merchantLanguage"))$("merchantLanguage").value=p.language;
+ if($("merchantTimezone"))$("merchantTimezone").value=p.timezone;
+ if($("merchantTheme"))$("merchantTheme").value=p.theme;
+ if($("merchantTooltips"))$("merchantTooltips").checked=!!p.tooltips;
+ applyMerchantPreferences(p);
+ ["merchantLanguage","merchantTimezone","merchantTheme","merchantTooltips"].forEach(id=>$(id)?.addEventListener("change",saveMerchantPreferences));
+ if(status&&status.textContent==="Loading account preferences…")status.textContent="Preferences loaded from your merchant account.";
+}
 initMerchantPreferences();
+if(window.matchMedia){window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(merchantPreferences.theme==="system")applyMerchantPreferences(merchantPreferences);});}
 async function changeMerchantPassword(event){event.preventDefault();const current=$("merchantCurrentPassword").value,newPassword=$("merchantNewPassword").value,confirm=$("merchantConfirmPassword").value,status=$("merchantPasswordStatus");if(newPassword.length<12||newPassword.length>72){status.textContent="New password must be 12 to 72 characters long.";return;}if(newPassword!==confirm){status.textContent="New password and confirmation do not match.";return;}status.textContent="Updating password…";try{const token=sessionStorage.getItem("superpay_token");const response=await fetch("/api/admin/merchants",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action:"change_own_password",current_password:current,new_password:newPassword})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||"Password change failed");$("merchantPasswordForm").reset();status.textContent="Password updated successfully.";}catch(error){status.textContent=error.message||"Unable to update password.";}}
 async function copyInvite(){let i=$("inviteLink");if(!/^https:\/\/swappaykassma\.vercel\.app\/merchant-signup\.html\?ref=[a-f0-9]{48}$/i.test(i.value)){alert("Referral link is not ready. Please refresh the dashboard.");return;}try{await navigator.clipboard.writeText(i.value);alert("Paykassma referral link copied");}catch{i.select();document.execCommand("copy");alert("Paykassma referral link copied");}}
 function updateBalance(){let trust=Number(get("trustBalance",0)),income=Number(get("incomeBalance",0));$("trustValue").innerHTML=fmt(trust)+' <span class="small">INR</span>';$("incomeValue").innerHTML=fmt(income)+' <span class="small">INR</span>';$("sideTrust").textContent=money(trust);$("sideIncome").textContent=money(income);$("withdrawBalance").textContent=money(trust)}
