@@ -56,7 +56,7 @@
         <p class="intro" style="margin:6px 0 12px">Enter the 6-digit code from your authenticator app. You can also enter one unused recovery code.</p>
         <form id="mfaForm">
           <label for="mfaCode">Authenticator / recovery code</label>
-          <input id="mfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" placeholder="Enter your code" required>
+          <input id="mfaCode" type="text" inputmode="text" autocapitalize="characters" autocomplete="one-time-code" maxlength="16" placeholder="Enter your code" required>
           <button id="mfaButton" type="submit">Verify and sign in</button>
           <button id="mfaBackButton" type="button" style="margin-top:10px;background:#eef3fb;color:#263c5d;box-shadow:none">Back to login</button>
         </form>
