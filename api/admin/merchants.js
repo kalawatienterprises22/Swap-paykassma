@@ -293,7 +293,13 @@ module.exports = async (req, res) => {
       if (!validCurrent) return sendJson(res, 400, { ok: false, message: "Current password is incorrect." });
       const nextHash = await bcrypt.hash(newPassword, 12);
       await pool.query("UPDATE sp_users SET password_hash=$1,updated_at=now() WHERE id=$2", [nextHash, actor.sub]);
-      await pool.query("INSERT INTO sp_audit_logs(actor_id,action,target_type,target_id,details) VALUES($1,'OWN_PASSWORD_CHANGED','USER',$2,$3::jsonb)", [actor.sub, String(actor.sub), "{}"]);
+      // Password update is authoritative. A secondary audit-log failure must not
+      // turn a successful password change into a misleading operation failure.
+      try {
+        await pool.query("INSERT INTO sp_audit_logs(actor_id,action,target_type,target_id,details) VALUES($1,'OWN_PASSWORD_CHANGED','USER',$2,$3::jsonb)", [actor.sub, String(actor.sub), "{}"]);
+      } catch (auditError) {
+        console.error("Password changed, but audit log write failed:", auditError.message);
+      }
       return sendJson(res, 200, { ok: true, message: "Your password was changed successfully." });
     }
 
