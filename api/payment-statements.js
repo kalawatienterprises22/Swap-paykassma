@@ -24,11 +24,11 @@ function direction(row){
  const d=(pick(row,["type","creditdebit","drcr","transactiontype","mode"])+" "+pick(row,["creditdebitindicator","crdr"])).toLowerCase();
  if(/credit|\bcr\b|received|deposit/.test(d))return "CREDIT";
  if(/debit|\bdr\b|withdraw|sent|paid/.test(d))return "DEBIT";
- if(row.credit||row.deposit)return "CREDIT";
- if(row.debit||row.withdrawal)return "DEBIT";
+ if(row.credit||row.deposit||row.creditamount)return "CREDIT";
+ if(row.debit||row.withdrawal||row.debitamount)return "DEBIT";
  return "UNKNOWN";
 }
-function parseDate(raw){if(!raw)return null;const d=new Date(raw);return Number.isNaN(d.getTime())?null:d.toISOString();}
+function parseDate(raw){if(!raw)return null;let d=new Date(raw);if(Number.isNaN(d.getTime())){const m=String(raw).match(/^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})(?:\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?$/);if(m){let y=Number(m[3]);if(y<100)y+=2000;d=new Date(y,Number(m[2])-1,Number(m[1]),Number(m[4]||0),Number(m[5]||0),Number(m[6]||0));}}return Number.isNaN(d.getTime())?null:d.toISOString();}
 async function auth(req,res){const h=req.headers.authorization||"",t=h.startsWith("Bearer ")?h.slice(7):"";if(!t){sendJson(res,401,{ok:false,message:"Authentication required"});return null;}try{return await verifyAdminToken(t);}catch{sendJson(res,401,{ok:false,message:"Invalid or expired session"});return null;}}
 module.exports=async(req,res)=>{
  if(!allowMethods(req,res,["GET","POST"]))return;
