@@ -148,6 +148,51 @@ module.exports = async (req, res) => {
       }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
     }
 
+  // Merchant-owned preferences are stored in Neon and isolated by the authenticated Merchant ID.
+  if ((req.method === "GET" && req.query?.action === "merchant_preferences") ||
+      (req.method === "PATCH" && req.body?.action === "update_merchant_preferences")) {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!token) return sendJson(res, 401, { ok:false, message:"Authentication required" });
+    let merchant;
+    try { merchant = await verifyAdminToken(token); }
+    catch { return sendJson(res, 401, { ok:false, message:"Invalid or expired session" }); }
+    if (merchant.role !== "MERCHANT" || !merchant.sub) return sendJson(res, 403, { ok:false, message:"Merchant access required" });
+    try {
+      const pool = getPool();
+      const active = await pool.query("SELECT id FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE' LIMIT 1", [merchant.sub]);
+      if (!active.rowCount) return sendJson(res, 403, { ok:false, message:"Merchant account is not active" });
+      if (req.method === "GET") {
+        const result = await pool.query("SELECT language,timezone,theme,tooltips_enabled FROM sp_merchant_preferences WHERE merchant_id=$1 LIMIT 1", [merchant.sub]);
+        const row = result.rows[0];
+        return sendJson(res, 200, { ok:true, preferences: row ? {
+          language:row.language, timezone:row.timezone, theme:row.theme, tooltips:row.tooltips_enabled
+        } : {language:"en",timezone:"Asia/Kolkata",theme:"light",tooltips:true} });
+      }
+      const body = req.body || {};
+      const allowedTimezones = ["Asia/Kolkata","UTC","Asia/Dubai","Europe/London","America/New_York"];
+      if (!["en","hi"].includes(body.language) || !allowedTimezones.includes(body.timezone) ||
+          !["light","dark","system"].includes(body.theme) || typeof body.tooltips !== "boolean") {
+        return sendJson(res, 400, {ok:false,message:"Invalid merchant preferences"});
+      }
+      const saved = await pool.query(
+        `INSERT INTO sp_merchant_preferences (merchant_id,language,timezone,theme,tooltips_enabled,updated_at)
+         VALUES ($1,$2,$3,$4,$5,now())
+         ON CONFLICT (merchant_id) DO UPDATE SET language=EXCLUDED.language,timezone=EXCLUDED.timezone,
+         theme=EXCLUDED.theme,tooltips_enabled=EXCLUDED.tooltips_enabled,updated_at=now()
+         RETURNING language,timezone,theme,tooltips_enabled`,
+        [merchant.sub,body.language,body.timezone,body.theme,body.tooltips]
+      );
+      const row = saved.rows[0];
+      return sendJson(res, 200, {ok:true,message:"Preferences saved to your merchant account",preferences:{
+        language:row.language,timezone:row.timezone,theme:row.theme,tooltips:row.tooltips_enabled
+      }});
+    } catch (error) {
+      console.error("Merchant preferences error:",error);
+      return sendJson(res,500,{ok:false,message:"Unable to load or save merchant preferences"});
+    }
+  }
+
   // Merchant share link: use the referring Admin's active referral code, but always publish the clean Paykassma domain.
   if (req.method === "GET" && req.query?.action === "merchant_referral_link") {
     const header = req.headers.authorization || "";
