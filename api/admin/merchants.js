@@ -220,7 +220,7 @@ module.exports = async (req, res) => {
           `INSERT INTO sp_merchant_2fa(merchant_id,pending_secret_enc,pending_expires_at,updated_at)
            VALUES($1,$2,now()+interval '10 minutes',now())
            ON CONFLICT(merchant_id) DO UPDATE SET pending_secret_enc=EXCLUDED.pending_secret_enc,
-           pending_expires_at=EXCLUDED.pending_expires_at,updated_at=now()`,
+           pending_expires_at=EXCLUDED.pending_expires_at,failed_attempts=0,locked_until=NULL,updated_at=now()`,
           [merchant.sub,encryptSecret(secret)]
         );
         return sendJson(res,200,{ok:true,secret,otpauth_uri:provisioningUri(secret,merchant.userId),expires_in_minutes:10});
