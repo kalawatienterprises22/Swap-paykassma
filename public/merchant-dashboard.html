@@ -388,6 +388,7 @@ $("merchant2faConfirm")?.addEventListener("click",async()=>{
  status.textContent="Verifying authenticator…";
  try{
   const data=await merchant2faRequest("merchant_2fa_confirm",{code});
+  if(data.token)sessionStorage.setItem("superpay_token",data.token);
   $("merchant2faRecoveryCodes").textContent=data.recovery_codes.join("\n");
   merchant2faShow("merchant2faPending",false);merchant2faShow("merchant2faRecovery",true);
   status.textContent="Two-step verification is enabled. Save the recovery codes before leaving this page.";
