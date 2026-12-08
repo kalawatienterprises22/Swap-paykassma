@@ -31,15 +31,19 @@ function totp(secret, timestamp = Date.now()) {
     ((digest[offset+2] & 255) << 8) | (digest[offset+3] & 255);
   return String(binary % 1000000).padStart(6, "0");
 }
-function verifyTotp(secret, code, timestamp = Date.now()) {
+function matchTotpStep(secret, code, timestamp = Date.now()) {
   const supplied = String(code || "").replace(/\s/g, "");
-  if (!/^\d{6}$/.test(supplied)) return false;
+  if (!/^\d{6}$/.test(supplied)) return null;
   for (const drift of [-30000, 0, 30000]) {
-    const expected = Buffer.from(totp(secret, timestamp + drift));
+    const step = Math.floor((timestamp + drift) / 30000);
+    const expected = Buffer.from(totp(secret, (step * 30000) + 1));
     const actual = Buffer.from(supplied);
-    if (expected.length === actual.length && crypto.timingSafeEqual(expected, actual)) return true;
+    if (expected.length === actual.length && crypto.timingSafeEqual(expected, actual)) return step;
   }
-  return false;
+  return null;
+}
+function verifyTotp(secret, code, timestamp = Date.now()) {
+  return matchTotpStep(secret, code, timestamp) !== null;
 }
 function encryptionKey() {
   const secret = process.env.JWT_SECRET;
@@ -72,4 +76,4 @@ function provisioningUri(secret, account) {
   const label = encodeURIComponent("Paykassma:" + String(account || "Merchant"));
   return "otpauth://totp/" + label + "?secret=" + secret + "&issuer=Paykassma&algorithm=SHA1&digits=6&period=30";
 }
-module.exports = { generateSecret, verifyTotp, encryptSecret, decryptSecret, recoveryHash, createRecoveryCodes, provisioningUri };
+module.exports = { generateSecret, verifyTotp, matchTotpStep, encryptSecret, decryptSecret, recoveryHash, createRecoveryCodes, provisioningUri };
