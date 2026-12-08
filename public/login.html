@@ -51,6 +51,17 @@
       </form>
 
 
+      <section id="mfaSection" hidden>
+        <h2 style="font-size:17px;margin:18px 0 6px">Two-step verification</h2>
+        <p class="intro" style="margin:6px 0 12px">Enter the 6-digit code from your authenticator app. You can also enter one unused recovery code.</p>
+        <form id="mfaForm">
+          <label for="mfaCode">Authenticator / recovery code</label>
+          <input id="mfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="16" placeholder="Enter your code" required>
+          <button id="mfaButton" type="submit">Verify and sign in</button>
+          <button id="mfaBackButton" type="button" style="margin-top:10px;background:#eef3fb;color:#263c5d;box-shadow:none">Back to login</button>
+        </form>
+      </section>
+
       <section id="setupSection" hidden>
         <h2>Create your Paykassma password</h2>
         <p>This secure one-time setup link expires after 24 hours.</p>
@@ -108,6 +119,30 @@
     const form = document.getElementById("loginForm");
     const message = document.getElementById("message");
     const button = document.getElementById("loginButton");
+    const mfaSection=document.getElementById("mfaSection"),mfaForm=document.getElementById("mfaForm");
+    let mfaChallenge="";
+    function completeLogin(data){
+      sessionStorage.setItem("superpay_token",data.token);
+      sessionStorage.setItem("superpay_user",JSON.stringify(data.user));
+      message.textContent="Login successful!";
+      if(data.user.role==="MERCHANT")window.location.replace("/merchant-dashboard.html");
+      else if(data.user.role==="ADMIN")window.location.replace("/admin-dashboard.html");
+      else{sessionStorage.removeItem("superpay_token");sessionStorage.removeItem("superpay_user");message.textContent="This account cannot use the Merchant / Admin login.";}
+    }
+    document.getElementById("mfaBackButton").addEventListener("click",()=>{
+      mfaChallenge="";mfaForm.reset();mfaSection.hidden=true;form.hidden=false;message.textContent="Enter your login details to try again.";
+    });
+    mfaForm.addEventListener("submit",async(event)=>{
+      event.preventDefault();
+      const mfaButton=document.getElementById("mfaButton");mfaButton.disabled=true;message.textContent="Verifying security code…";
+      try{
+        const response=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({login_type:"merchant_2fa_verify",challenge_token:mfaChallenge,code:document.getElementById("mfaCode").value.trim()})});
+        const data=await response.json();
+        if(!response.ok||!data.ok)throw new Error(data.message||"Verification failed");
+        completeLogin(data);
+      }catch(error){message.textContent=error.message||"Verification failed";document.getElementById("mfaCode").select();}
+      finally{mfaButton.disabled=false;}
+    });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       button.disabled = true;
@@ -127,18 +162,14 @@
           message.textContent = data.message || "Login failed";
           return;
         }
-        sessionStorage.setItem("superpay_token", data.token);
-        sessionStorage.setItem("superpay_user", JSON.stringify(data.user));
-        message.textContent = "Login successful!";
-        if (data.user.role === "MERCHANT") {
-          window.location.replace("/merchant-dashboard.html");
-        } else if (data.user.role === "ADMIN") {
-          window.location.replace("/admin-dashboard.html");
-        } else {
-          sessionStorage.removeItem("superpay_token");
-          sessionStorage.removeItem("superpay_user");
-          message.textContent = "This account cannot use the Merchant / Admin login.";
+        if(data.mfa_required){
+          mfaChallenge=data.challenge_token;
+          form.hidden=true;mfaSection.hidden=false;
+          document.getElementById("mfaCode").focus();
+          message.textContent="Password verified. Complete the second security step.";
+          return;
         }
+        completeLogin(data);
         form.reset();
       } catch {
         message.textContent = "Connection error. Please try again.";
