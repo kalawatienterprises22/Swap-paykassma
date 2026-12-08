@@ -205,7 +205,7 @@ module.exports = async (req, res) => {
       const pool=getPool();
       const account=await pool.query("SELECT id,password_hash FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE' LIMIT 1",[merchant.sub]);
       if(!account.rowCount) return sendJson(res,403,{ok:false,message:"Merchant account is not active"});
-      const {generateSecret,verifyTotp,encryptSecret,decryptSecret,recoveryHash,createRecoveryCodes,provisioningUri}=require("../_lib/totp");
+      const {generateSecret,matchTotpStep,verifyTotp,encryptSecret,decryptSecret,recoveryHash,createRecoveryCodes,provisioningUri}=require("../_lib/totp");
       if(req.method==="GET"){
         const state=await pool.query("SELECT enabled_at,pending_expires_at FROM sp_merchant_2fa WHERE merchant_id=$1",[merchant.sub]);
         const row=state.rows[0];
@@ -226,18 +226,24 @@ module.exports = async (req, res) => {
         return sendJson(res,200,{ok:true,secret,otpauth_uri:provisioningUri(secret,merchant.userId),expires_in_minutes:10});
       }
       if(action==="merchant_2fa_confirm"){
-        const pending=await pool.query("SELECT pending_secret_enc FROM sp_merchant_2fa WHERE merchant_id=$1 AND pending_expires_at>now() AND enabled_at IS NULL",[merchant.sub]);
+        const pending=await pool.query("SELECT pending_secret_enc,failed_attempts,locked_until FROM sp_merchant_2fa WHERE merchant_id=$1 AND pending_expires_at>now() AND enabled_at IS NULL FOR UPDATE",[merchant.sub]);
         if(!pending.rowCount) return sendJson(res,400,{ok:false,message:"Authenticator setup expired. Start setup again."});
-        const secret=decryptSecret(pending.rows[0].pending_secret_enc);
-        if(!verifyTotp(secret,req.body.code)) return sendJson(res,400,{ok:false,message:"The 6-digit code is incorrect. Check your phone time and try again."});
+        if(pending.rows[0].locked_until&&new Date(pending.rows[0].locked_until)>new Date()) return sendJson(res,429,{ok:false,message:"Too many incorrect codes. Start a new setup after 15 minutes."});
+        const secret=decryptSecret(pending.rows[0].pending_secret_enc), acceptedStep=matchTotpStep(secret,req.body.code);
+        if(acceptedStep===null){
+          const attempts=Number(pending.rows[0].failed_attempts||0)+1;
+          await pool.query("UPDATE sp_merchant_2fa SET failed_attempts=$2,locked_until=CASE WHEN $2>=5 THEN now()+interval '15 minutes' ELSE NULL END,updated_at=now() WHERE merchant_id=$1",[merchant.sub,attempts]);
+          return sendJson(res,400,{ok:false,message:attempts>=5?"Too many incorrect codes. Start setup again after 15 minutes.":"The 6-digit code is incorrect. Check your phone time and try again."});
+        }
         const recoveryCodes=createRecoveryCodes(), hashes=recoveryCodes.map(recoveryHash);
         await pool.query(
           `UPDATE sp_merchant_2fa SET secret_enc=pending_secret_enc,pending_secret_enc=NULL,pending_expires_at=NULL,
-           enabled_at=now(),recovery_hashes=$2::jsonb,failed_attempts=0,locked_until=NULL,updated_at=now()
+           enabled_at=now(),recovery_hashes=$2::jsonb,last_totp_step=$3,failed_attempts=0,locked_until=NULL,updated_at=now()
            WHERE merchant_id=$1`,
-          [merchant.sub,JSON.stringify(hashes)]
+          [merchant.sub,JSON.stringify(hashes),acceptedStep]
         );
-        return sendJson(res,200,{ok:true,message:"Two-step verification enabled. Save these recovery codes now.",recovery_codes:recoveryCodes});
+        const freshToken=require("../_lib/auth").createToken(account.rows[0],{mfaVerified:true});
+        return sendJson(res,200,{ok:true,message:"Two-step verification enabled. Save these recovery codes now.",recovery_codes:recoveryCodes,token:freshToken});
       }
       if(action==="merchant_2fa_disable"){
         if(typeof req.body.current_password!=="string"||!await bcrypt.compare(req.body.current_password,account.rows[0].password_hash))
