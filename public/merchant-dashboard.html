@@ -137,8 +137,33 @@ body.merchant-dark{background:#111827;color:#e5e7eb}body.merchant-dark .sidebar,
     <div class="card settings-card"><div class="card-head"><div><h3>Security</h3><p class="small">Protect your Paykassma account and sign-in</p></div><span class="status">Account security</span></div>
       <div class="settings-row"><div><b>Change Login Password</b><p class="small">Update the password used to sign in to your merchant account</p></div><span class="small">Available</span></div>
       <form id="merchantPasswordForm"><div class="formgrid"><div class="field"><label>Current Password</label><input id="merchantCurrentPassword" type="password" autocomplete="current-password" required></div><div class="field"><label>New Password</label><input id="merchantNewPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div><div class="field"><label>Confirm New Password</label><input id="merchantConfirmPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required></div></div><p id="merchantPasswordStatus" class="small" role="status"></p><button class="btn blue" type="submit">Update Password</button></form>
-      <div class="settings-row"><div><b>Google Authenticator (2-Step Verification)</b><p class="small">Add an authenticator app as an extra sign-in security layer</p></div><span class="pending">Not configured</span></div>
-      <p class="small">Authenticator setup is not connected yet. It will remain unavailable until secure server-side enrollment and login verification are implemented.</p>
+      <div class="settings-row"><div><b>Google Authenticator (2-Step Verification)</b><p class="small">Require an authenticator code after your password whenever you sign in.</p></div><span id="merchant2faBadge" class="pending">Checking…</span></div>
+      <div id="merchant2faOff">
+        <p class="small">Enable two-step verification using Google Authenticator, Microsoft Authenticator or another TOTP-compatible app.</p>
+        <div class="field"><label for="merchant2faSetupPassword">Confirm your current password</label><input id="merchant2faSetupPassword" type="password" autocomplete="current-password" maxlength="72"></div>
+        <button class="btn blue" id="merchant2faStart" type="button">Set up authenticator</button>
+      </div>
+      <div id="merchant2faPending" hidden>
+        <p class="small">In your authenticator app choose Add account → Enter setup key. Account: <b id="merchant2faAccount"></b></p>
+        <div class="field"><label>Secret setup key</label><input id="merchant2faSecret" readonly></div>
+        <button class="btn pale" id="merchant2faCopyKey" type="button">Copy setup key</button>
+        <p class="small">Setup key expires in 10 minutes. Keep it private. Then enter the current 6-digit code from your app.</p>
+        <div class="field"><label for="merchant2faConfirmCode">6-digit authenticator code</label><input id="merchant2faConfirmCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></div>
+        <button class="btn blue" id="merchant2faConfirm" type="button">Verify and enable</button>
+      </div>
+      <div id="merchant2faRecovery" hidden>
+        <p><b>Save your recovery codes now</b></p><p class="small">Each code works once. They will not be shown again. Store them somewhere safe and do not share them.</p>
+        <pre id="merchant2faRecoveryCodes" style="white-space:pre-wrap;padding:12px;background:#f4f6fa;border-radius:8px;font:13px monospace"></pre>
+        <button class="btn pale" id="merchant2faCopyRecovery" type="button">Copy recovery codes</button>
+        <button class="btn blue" id="merchant2faDone" type="button">I have saved these codes</button>
+      </div>
+      <div id="merchant2faOn" hidden>
+        <p class="small">Two-step verification is active. Your account will request an authenticator or unused recovery code after your password.</p>
+        <div class="field"><label for="merchant2faDisablePassword">Current password to turn off</label><input id="merchant2faDisablePassword" type="password" autocomplete="current-password" maxlength="72"></div>
+        <div class="field"><label for="merchant2faDisableCode">Current authenticator code or unused recovery code</label><input id="merchant2faDisableCode" autocomplete="one-time-code" maxlength="16"></div>
+        <button class="btn red" id="merchant2faDisable" type="button">Disable two-step verification</button>
+      </div>
+      <p class="small" id="merchant2faStatus" role="status"></p>
     </div>
     <div class="card settings-card"><div class="card-head"><div><h3>Notifications</h3><p class="small">Choose how you receive account and payment updates</p></div></div>
       <div class="settings-row"><div><b>In-App Notifications</b><p class="small">Account alerts and dashboard notifications</p></div><span class="status">Available</span></div>
@@ -326,6 +351,62 @@ async function initMerchantPreferences(){
  if(status&&status.textContent==="Loading account preferences…")status.textContent="Preferences loaded from your merchant account.";
 }
 initMerchantPreferences();
+async function merchant2faRequest(action,extra={}){
+ const token=sessionStorage.getItem("superpay_token");
+ const response=await fetch("/api/admin/merchants"+(action==="merchant_2fa_status"?"?action="+action:""),{
+  method:action==="merchant_2fa_status"?"GET":"POST",
+  headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+  ...(action==="merchant_2fa_status"?{}:{body:JSON.stringify({action,...extra})})
+ });
+ const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||"Two-step verification request failed");return data;
+}
+function merchant2faShow(id,show){const el=$(id);if(el)el.hidden=!show;}
+async function loadMerchant2fa(){
+ const badge=$("merchant2faBadge"),status=$("merchant2faStatus");
+ try{
+  const data=await merchant2faRequest("merchant_2fa_status");
+  badge.textContent=data.enabled?"Enabled":"Not enabled";badge.className=data.enabled?"status":"pending";
+  merchant2faShow("merchant2faOff",!data.enabled);merchant2faShow("merchant2faOn",data.enabled);
+  merchant2faShow("merchant2faPending",false);merchant2faShow("merchant2faRecovery",false);
+  if(status)status.textContent=data.setup_pending?"An unfinished setup is waiting; you can start again.":"";
+ }catch(error){badge.textContent="Unavailable";badge.className="pending";if(status)status.textContent=error.message;}
+}
+$("merchant2faStart")?.addEventListener("click",async()=>{
+ const status=$("merchant2faStatus"),password=$("merchant2faSetupPassword").value;
+ if(!password){status.textContent="Enter your current password first.";return;}
+ status.textContent="Preparing secure authenticator setup…";
+ try{
+  const data=await merchant2faRequest("merchant_2fa_setup",{current_password:password});
+  $("merchant2faSecret").value=data.secret;$("merchant2faAccount").textContent=JSON.parse(sessionStorage.getItem("superpay_user")||"{}").user_id||"Merchant";
+  merchant2faShow("merchant2faOff",false);merchant2faShow("merchant2faPending",true);status.textContent="Enter the setup key in your authenticator app.";
+ }catch(error){status.textContent=error.message;}
+});
+$("merchant2faCopyKey")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("merchant2faSecret").value);$("merchant2faStatus").textContent="Setup key copied.";}catch{$("merchant2faStatus").textContent="Copy is unavailable on this browser. Select and copy the key manually.";}});
+$("merchant2faConfirm")?.addEventListener("click",async()=>{
+ const status=$("merchant2faStatus"),code=$("merchant2faConfirmCode").value.trim();
+ if(!/^\d{6}$/.test(code)){status.textContent="Enter the 6-digit code from your authenticator app.";return;}
+ status.textContent="Verifying authenticator…";
+ try{
+  const data=await merchant2faRequest("merchant_2fa_confirm",{code});
+  $("merchant2faRecoveryCodes").textContent=data.recovery_codes.join("\n");
+  merchant2faShow("merchant2faPending",false);merchant2faShow("merchant2faRecovery",true);
+  status.textContent="Two-step verification is enabled. Save the recovery codes before leaving this page.";
+ }catch(error){status.textContent=error.message;}
+});
+$("merchant2faCopyRecovery")?.addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("merchant2faRecoveryCodes").textContent);$("merchant2faStatus").textContent="Recovery codes copied. Store them safely.";}catch{$("merchant2faStatus").textContent="Copy is unavailable. Select and copy the codes manually.";}});
+$("merchant2faDone")?.addEventListener("click",()=>{merchant2faShow("merchant2faRecovery",false);$("merchant2faRecoveryCodes").textContent="";$("merchant2faSetupPassword").value="";loadMerchant2fa();});
+$("merchant2faDisable")?.addEventListener("click",async()=>{
+ const status=$("merchant2faStatus"),current_password=$("merchant2faDisablePassword").value,code=$("merchant2faDisableCode").value.trim();
+ if(!current_password||!code){status.textContent="Enter your current password and authenticator/recovery code.";return;}
+ if(!confirm("Disable two-step verification for this Merchant account?"))return;
+ status.textContent="Disabling two-step verification…";
+ try{
+  const data=await merchant2faRequest("merchant_2fa_disable",{current_password,code});
+  $("merchant2faDisablePassword").value="";$("merchant2faDisableCode").value="";
+  status.textContent=data.message;loadMerchant2fa();
+ }catch(error){status.textContent=error.message;}
+});
+loadMerchant2fa();
 if(window.matchMedia){window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change",()=>{if(merchantPreferences.theme==="system")applyMerchantPreferences(merchantPreferences);});}
 async function changeMerchantPassword(event){event.preventDefault();const current=$("merchantCurrentPassword").value,newPassword=$("merchantNewPassword").value,confirm=$("merchantConfirmPassword").value,status=$("merchantPasswordStatus");if(newPassword.length<12||newPassword.length>72){status.textContent="New password must be 12 to 72 characters long.";return;}if(newPassword!==confirm){status.textContent="New password and confirmation do not match.";return;}status.textContent="Updating password…";try{const token=sessionStorage.getItem("superpay_token");const response=await fetch("/api/admin/merchants",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({action:"change_own_password",current_password:current,new_password:newPassword})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||"Password change failed");$("merchantPasswordForm").reset();status.textContent="Password updated successfully.";}catch(error){status.textContent=error.message||"Unable to update password.";}}
 async function copyInvite(){let i=$("inviteLink");if(!/^https:\/\/swappaykassma\.vercel\.app\/merchant-signup\.html\?ref=[a-f0-9]{48}$/i.test(i.value)){alert("Referral link is not ready. Please refresh the dashboard.");return;}try{await navigator.clipboard.writeText(i.value);alert("Paykassma referral link copied");}catch{i.select();document.execCommand("copy");alert("Paykassma referral link copied");}}
