@@ -148,6 +148,28 @@ module.exports = async (req, res) => {
       }catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
     }
 
+  // Merchant share link: use the referring Admin's active referral code, but always publish the clean Paykassma domain.
+  if (req.method === "GET" && req.query?.action === "merchant_referral_link") {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    if (!token) return sendJson(res, 401, { ok:false, message:"Authentication required" });
+    try {
+      const merchant = await verifyAdminToken(token);
+      if (merchant.role !== "MERCHANT") return sendJson(res, 403, { ok:false, message:"Merchant access required" });
+      const pool = getPool();
+      const owner = await pool.query("SELECT parent_admin_id FROM sp_users WHERE id=$1 AND role='MERCHANT' AND status='ACTIVE'", [merchant.sub]);
+      if (!owner.rowCount || !owner.rows[0].parent_admin_id) return sendJson(res, 404, { ok:false, message:"Your Merchant account is not assigned to an active Admin yet." });
+      let referral = await pool.query("SELECT code FROM sp_admin_referrals WHERE admin_id=$1 AND active=TRUE", [owner.rows[0].parent_admin_id]);
+      if (!referral.rowCount) {
+        const code = crypto.randomBytes(24).toString("hex");
+        referral = await pool.query("INSERT INTO sp_admin_referrals(admin_id,code,active) VALUES($1,$2,TRUE) RETURNING code", [owner.rows[0].parent_admin_id, code]);
+      }
+      return sendJson(res, 200, { ok:true, referral_code:referral.rows[0].code, signup_url:"https://swappaykassma.vercel.app/merchant-signup.html?ref="+encodeURIComponent(referral.rows[0].code) });
+    } catch {
+      return sendJson(res, 401, { ok:false, message:"Invalid or expired session" });
+    }
+  }
+
   const actor = await authenticate(req, res);
   if (!actor) return;
 
