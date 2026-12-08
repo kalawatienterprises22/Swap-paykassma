@@ -10,17 +10,17 @@ header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboa
 @media(max-width:600px){header nav{display:flex;flex-wrap:wrap;gap:6px}header nav a,header .row a{margin:2px 0}}
 </style></head><body>
 <header><div><strong>Paykassma · ADMIN PANEL</strong><small id="identity">Loading account…</small></div><button class="btn secondary" id="logout">Logout</button></header>
-<main class="wrap"><section class="welcome"><h2>Admin Dashboard</h2><p>अपने Merchant, Referral Link, Balance और Account Settings को यहाँ से manage करें।</p><div class="status" id="status" role="status">Checking your session…</div></section>
+<main class="wrap"><section class="welcome"><h2>Admin Dashboard</h2><p>Manage your merchants, referral links, balances, and account settings from here.</p><div class="status" id="status" role="status">Checking your session…</div></section>
 <section class="welcome" id="referralSignupRequests"><h3>👥 Referral Signup Requests <span id="referralSignupCount" style="font-size:12px;color:#175bd5"></span></h3><p class="status" id="referralSignupStatus">Loading referred signups…</p><div id="referralSignupList"></div><button class="btn" type="button" id="refreshReferralSignups">Refresh Signup Requests</button></section>
 <section class="welcome" id="systemNotifications"><h3>🔔 System Notifications <span id="notificationCount" style="font-size:12px;color:#175bd5"></span></h3><p class="status" id="notificationStatus">Loading notifications…</p><div id="notificationList"></div><button class="btn" type="button" id="refreshNotifications">Refresh Notifications</button></section>
 <section class="welcome"><h3>Merchant Push Notification Reader · Online / Offline</h3><p class="status" id="deviceSummary">Loading merchant device status…</p><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;min-width:700px"><thead><tr><th align="left">Merchant</th><th align="left">APK Status</th><th align="left">Device</th><th align="left">Assigned Payment Account</th><th align="left">Push Apps</th><th align="left">Last Known IP</th><th align="left">Last Seen</th></tr></thead><tbody id="deviceRows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div></section>
 <section class="grid">
-<article class="tile"><h3>👥 My Merchants</h3><p>अपने Merchant देखें, नया Merchant बनाएं और account status manage करें।</p><a href="/admin-merchants.html">Open Merchant Management</a></article>
-<article class="tile"><h3>🔗 Merchant Referral Link</h3><p>अपना referral registration link खोलें और WhatsApp या Telegram पर share करें।</p><a href="/admin-merchants.html#invitePanel">Open Referral Link</a></article>
-<article class="tile"><h3>💰 Balances & Ledger</h3><p>Merchant balance, deposits, deductions और ledger entries देखें।</p><a href="/balances.html">Open Balances</a></article>
-<article class="tile"><h3>↙ Withdrawal Requests</h3><p>अपने merchants की pending withdrawal requests review करें।</p><a href="/withdrawals.html">Review Withdrawals</a></article>
-<article class="tile"><h3>🔔 Payment Notifications</h3><p>अपने merchants की all supported payment app push notifications देखें।</p><a href="/payment-notifications.html">Review Notifications</a></article>
-<article class="tile"><h3>⚙️ My Settings</h3><p>अपना account और login password सुरक्षित रूप से बदलें।</p><a href="/admin-settings.html">Open My Settings</a></article>
+<article class="tile"><h3>👥 My Merchants</h3><p>View your merchants, add new merchants, and manage account status.</p><a href="/admin-merchants.html">Open Merchant Management</a></article>
+<article class="tile"><h3>🔗 Merchant Referral Link</h3><p>Open your merchant referral registration link and share it via WhatsApp or Telegram.</p><a href="/admin-merchants.html#invitePanel">Open Referral Link</a></article>
+<article class="tile"><h3>💰 Balances & Ledger</h3><p>View merchant balances, deposits, deductions, and ledger entries.</p><a href="/balances.html">Open Balances</a></article>
+<article class="tile"><h3>↙ Withdrawal Requests</h3><p>Review pending withdrawal requests from your merchants.</p><a href="/withdrawals.html">Review Withdrawals</a></article>
+<article class="tile"><h3>🔔 Payment Notifications</h3><p>View payment app push notifications from your merchants.</p><a href="/payment-notifications.html">Review Notifications</a></article>
+<article class="tile"><h3>⚙️ My Settings</h3><p>Securely manage your account and change your login password.</p><a href="/admin-settings.html">Open My Settings</a></article>
 </section></main>
 <script>
 const token=sessionStorage.getItem("superpay_token");let user=null;
