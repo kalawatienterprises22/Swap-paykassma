@@ -22,6 +22,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("paykassma_session", MODE_PRIVATE) }
     private lateinit var userId: EditText
     private lateinit var password: EditText
+    private lateinit var mfaCode: EditText
+    private lateinit var loginButton: Button
+    private var mfaChallenge: String = ""
     private lateinit var deviceName: EditText
     private lateinit var status: TextView
     private lateinit var dashboardButton: Button
@@ -103,10 +106,18 @@ class MainActivity : Activity() {
         password = EditText(this).apply { hint = "Password"; inputType = 129; isSingleLine = true }
         root.addView(userId)
         root.addView(password)
-        root.addView(Button(this).apply {
+        mfaCode = EditText(this).apply {
+            hint = "6-digit authenticator or recovery code"
+            inputType = 2
+            isSingleLine = true
+            visibility = View.GONE
+        }
+        root.addView(mfaCode)
+        loginButton = Button(this).apply {
             text = "Merchant Login"
-            setOnClickListener { login() }
-        })
+            setOnClickListener { if (mfaChallenge.isNotBlank()) verifyMerchantMfa() else login() }
+        }
+        root.addView(loginButton)
         dashboardButton = Button(this).apply {
             text = "Open Merchant Dashboard"
             setOnClickListener { openDashboard() }
@@ -148,27 +159,66 @@ class MainActivity : Activity() {
         Thread {
             try {
                 val response = request("/api/login", JSONObject().put("user_id", id).put("password", pass).put("login_type", "standard"))
+                if (response.optBoolean("mfa_required")) {
+                    mfaChallenge = response.optString("challenge_token")
+                    if (mfaChallenge.isBlank()) throw Exception("Security challenge is missing. Please try again.")
+                    runOnUiThread {
+                        mfaCode.visibility = View.VISIBLE
+                        loginButton.text = "Verify 2-Step Code"
+                        status.text = "Password verified. Enter your 6-digit authenticator code or one unused recovery code."
+                        mfaCode.requestFocus()
+                    }
+                    return@Thread
+                }
                 val user = response.optJSONObject("user")
                 if (!response.optBoolean("ok") || user == null) throw Exception(response.optString("message", "Login failed"))
                 if (user.optString("role") != "MERCHANT") throw Exception("This app accepts Merchant accounts only.")
-                val previousUser = prefs.getString("user_id", null)
-                val editor = prefs.edit()
-                if (previousUser != null && !previousUser.equals(user.optString("user_id", id), true)) editor.remove("account_id")
-                editor
-                    .putString("token", response.getString("token"))
-                    .putString("user_id", user.optString("user_id", id))
-                    .putString("device_id", prefs.getString("device_id", null) ?: UUID.randomUUID().toString())
-                    .putString("device_name", phoneLabel)
-                    .apply()
-                runOnUiThread {
-                    password.text.clear()
-                    dashboardButton.isEnabled = true
-                    status.text = "Login successful. This phone is registered separately as ${prefs.getString("device_name", "")}. Payments here will debit Merchant account ${user.optString("user_id", id)}."
-                    sendHeartbeat()
-                    loadAccounts()
-                }
+                finishMerchantLogin(response, user, id, phoneLabel)
             } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Login failed." } }
         }.start()
+    }
+
+    private fun verifyMerchantMfa() {
+        val code = mfaCode.text.toString().trim()
+        if (code.isBlank()) { status.text = "Enter your authenticator or recovery code."; return }
+        status.text = "Verifying two-step code…"
+        Thread {
+            try {
+                val response = request("/api/login", JSONObject()
+                    .put("login_type", "merchant_2fa_verify")
+                    .put("challenge_token", mfaChallenge)
+                    .put("code", code))
+                val user = response.optJSONObject("user")
+                if (!response.optBoolean("ok") || user == null) throw Exception(response.optString("message", "Verification failed"))
+                if (user.optString("role") != "MERCHANT") throw Exception("This app accepts Merchant accounts only.")
+                val id = user.optString("user_id", userId.text.toString().trim())
+                val phoneLabel = deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80)
+                finishMerchantLogin(response, user, id, phoneLabel)
+            } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Verification failed." } }
+        }.start()
+    }
+
+    private fun finishMerchantLogin(response: JSONObject, user: JSONObject, id: String, phoneLabel: String) {
+        val previousUser = prefs.getString("user_id", null)
+        val editor = prefs.edit()
+        if (previousUser != null && !previousUser.equals(user.optString("user_id", id), true)) editor.remove("account_id")
+        editor
+            .putString("token", response.getString("token"))
+            .putString("user_id", user.optString("user_id", id))
+            .putString("device_id", prefs.getString("device_id", null) ?: UUID.randomUUID().toString())
+            .putString("device_name", phoneLabel)
+            .apply()
+        mfaChallenge = ""
+        runOnUiThread {
+            password.text.clear()
+            mfaCode.text.clear()
+            mfaCode.visibility = View.GONE
+            loginButton.text = "Merchant Login"
+            dashboardButton.isEnabled = true
+            status.text = "Login successful. This phone is registered separately as ${prefs.getString("device_name", "")}. Payments here will debit Merchant account ${user.optString("user_id", id)}."
+            sendHeartbeat()
+            loadAccounts()
+        }
     }
 
     private fun openDashboard() {
