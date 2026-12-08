@@ -1,6 +1,7 @@
 
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const jwt = require("jsonwebtoken");
 const { getPool } = require("./_lib/db");
 const { sendJson, allowMethods } = require("./_lib/http");
 const { createToken, verifyAdminToken } = require("./_lib/auth");
@@ -10,6 +11,66 @@ module.exports = async (req, res) => {
 
   try {
     const { user_id, password, login_type, display_name } = req.body || {};
+
+    if (login_type === "merchant_2fa_verify") {
+      const challenge=String(req.body?.challenge_token||""), code=String(req.body?.code||"");
+      let claims;
+      try{claims=jwt.verify(challenge,process.env.JWT_SECRET,{issuer:"superpay",audience:"merchant-2fa"});}
+      catch{return sendJson(res,401,{ok:false,message:"Security check expired. Please sign in again."});}
+      if(claims.purpose!=="merchant_2fa"||claims.role!=="MERCHANT"||!claims.sub)
+        return sendJson(res,401,{ok:false,message:"Invalid security verification"});
+      const pool=getPool(), client=await pool.connect();
+      let authenticatedUser=null;
+      try{
+        await client.query("BEGIN");
+        const found=await client.query(
+          `SELECT f.secret_enc,f.recovery_hashes,f.failed_attempts,f.locked_until,
+                  u.id,u.user_id,u.display_name,u.password_hash,u.role,u.status
+           FROM sp_merchant_2fa f JOIN sp_users u ON u.id=f.merchant_id
+           WHERE f.merchant_id=$1 AND f.enabled_at IS NOT NULL FOR UPDATE OF f`,
+          [claims.sub]
+        );
+        if(!found.rowCount||found.rows[0].status!=="ACTIVE"||found.rows[0].role!=="MERCHANT"){
+          await client.query("ROLLBACK");return sendJson(res,401,{ok:false,message:"Authenticator verification is unavailable. Sign in again."});
+        }
+        const row=found.rows[0];
+        if(row.locked_until&&new Date(row.locked_until)>new Date()){
+          await client.query("ROLLBACK");return sendJson(res,429,{ok:false,message:"Too many incorrect codes. Try again after 15 minutes."});
+        }
+        const {verifyTotp,decryptSecret,recoveryHash}=require("./_lib/totp");
+        let valid=false, usedRecovery=null;
+        try{valid=verifyTotp(decryptSecret(row.secret_enc),code)}catch{}
+        if(!valid){
+          const candidate=recoveryHash(code);
+          if(Array.isArray(row.recovery_hashes)&&row.recovery_hashes.includes(candidate)){valid=true;usedRecovery=candidate;}
+        }
+        if(!valid){
+          const attempts=Number(row.failed_attempts||0)+1;
+          await client.query(
+            "UPDATE sp_merchant_2fa SET failed_attempts=$2,locked_until=CASE WHEN $2>=5 THEN now()+interval '15 minutes' ELSE NULL END,updated_at=now() WHERE merchant_id=$1",
+            [claims.sub,attempts]
+          );
+          await client.query("COMMIT");
+          return sendJson(res,401,{ok:false,message:attempts>=5?"Too many incorrect codes. Try again after 15 minutes.":"Incorrect authenticator or recovery code."});
+        }
+        if(usedRecovery){
+          await client.query(
+            `UPDATE sp_merchant_2fa SET recovery_hashes=COALESCE((SELECT jsonb_agg(value) FROM jsonb_array_elements_text(recovery_hashes) AS value WHERE value<>$2),'[]'::jsonb),
+             failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1`,
+            [claims.sub,usedRecovery]
+          );
+        }else{
+          await client.query("UPDATE sp_merchant_2fa SET failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[claims.sub]);
+        }
+        authenticatedUser=row;
+        await client.query("COMMIT");
+      }catch(error){await client.query("ROLLBACK");throw error;}
+      finally{client.release();}
+      const token=createToken(authenticatedUser);
+      return sendJson(res,200,{ok:true,message:"Login successful",token,user:{
+        id:authenticatedUser.id,user_id:authenticatedUser.user_id,display_name:authenticatedUser.display_name,role:authenticatedUser.role
+      }});
+    }
     if (login_type === "app_dashboard_exchange") {
       const ticket=String(req.body?.ticket||"");
       if(!/^[a-f0-9]{64}$/i.test(ticket)) return sendJson(res,400,{ok:false,message:"Invalid dashboard link"});
@@ -110,6 +171,21 @@ module.exports = async (req, res) => {
     }
     if (login_type === "standard" && user.role === "SUPER_ADMIN") {
       return sendJson(res, 403, { ok: false, message: "Super Admin must use the separate Super Admin Login." });
+    }
+
+    if (user.role === "MERCHANT") {
+      const twoFactor=await getPool().query(
+        "SELECT enabled_at FROM sp_merchant_2fa WHERE merchant_id=$1 AND enabled_at IS NOT NULL LIMIT 1",
+        [user.id]
+      );
+      if(twoFactor.rowCount){
+        const challenge_token=jwt.sign(
+          {sub:user.id,role:"MERCHANT",purpose:"merchant_2fa"},
+          process.env.JWT_SECRET,
+          {expiresIn:"5m",issuer:"superpay",audience:"merchant-2fa"}
+        );
+        return sendJson(res,200,{ok:true,mfa_required:true,challenge_token,message:"Enter the 6-digit code from your authenticator app."});
+      }
     }
 
     const token = createToken(user);
