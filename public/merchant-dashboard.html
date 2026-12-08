@@ -124,7 +124,7 @@ header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboa
 
   <section class="page" id="earn">
    <div class="heading"><div><h1>Earn Money</h1><div class="muted">Invite other participants and view referrals</div></div></div>
-   <div class="card"><h3>Invitation Link</h3><p class="small">To invite other participants, send them a link</p><input id="inviteLink" readonly style="width:100%;padding:11px;border:1px solid #ddd;border-radius:6px" value="https://paykassma.example/invite/merchant"><button class="btn blue" style="width:100%;margin-top:10px" onclick="copyInvite()">Copy Invitation Link</button></div>
+   <div class="card"><h3>Invitation Link</h3><p class="small">To invite other participants, send them a link</p><input id="inviteLink" readonly style="width:100%;padding:11px;border:1px solid #ddd;border-radius:6px" value="Loading your Paykassma referral link…"><button class="btn blue" style="width:100%;margin-top:10px" onclick="copyInvite()">Copy Invitation Link</button></div>
    <div class="card"><h3>Referral System Rules</h3><details><summary>View referral rules</summary><p class="small">Referral rewards and eligibility must be configured by the platform administrator.</p></details></div>
    <div class="card"><h3>My Referrals</h3><p class="small">No referral records are connected yet.</p></div>
   </section>
@@ -259,7 +259,7 @@ function downloadStatement(){
  let csv=[header,...rows.map(t=>{const signed=Number(t.signedAmount??t.amount)||0;return [t.date,t.id,t.accountType,t.type,signed>0?Math.abs(signed):"",signed<0?Math.abs(signed):"",t.status]})].map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\n");
  let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="paykassma-statement.csv";a.click();URL.revokeObjectURL(a.href);
 }
-function copyInvite(){let i=$("inviteLink");i.select();navigator.clipboard?.writeText(i.value).then(()=>alert("Invitation link copied")).catch(()=>alert(i.value))}
+async function copyInvite(){let i=$("inviteLink");if(!/^https:\/\/swappaykassma\.vercel\.app\/merchant-signup\.html\?ref=[a-f0-9]{48}$/i.test(i.value)){alert("Referral link is not ready. Please refresh the dashboard.");return;}try{await navigator.clipboard.writeText(i.value);alert("Paykassma referral link copied");}catch{i.select();document.execCommand("copy");alert("Paykassma referral link copied");}}
 function updateBalance(){let trust=Number(get("trustBalance",0)),income=Number(get("incomeBalance",0));$("trustValue").innerHTML=fmt(trust)+' <span class="small">INR</span>';$("incomeValue").innerHTML=fmt(income)+' <span class="small">INR</span>';$("sideTrust").textContent=money(trust);$("sideIncome").textContent=money(income);$("withdrawBalance").textContent=money(trust)}
 renderAccounts();renderTransactions();renderWithdrawals();refreshStats();updateBalance();
 </script>
@@ -269,6 +269,13 @@ renderAccounts();renderTransactions();renderWithdrawals();refreshStats();updateB
   const token=sessionStorage.getItem("superpay_token");
   let user=null; try{user=JSON.parse(sessionStorage.getItem("superpay_user")||"null")}catch{}
   if(!token||!user){location.replace("/login.html");return;}if(user.role==="ADMIN"){location.replace("/admin-dashboard.html");return;}if(user.role==="SUPER_ADMIN"){location.replace("/dashboard.html");return;}if(user.role!=="MERCHANT"){sessionStorage.removeItem("superpay_token");sessionStorage.removeItem("superpay_user");location.replace("/login.html");return;}
+  const referralInput=document.getElementById("inviteLink");
+  try{
+    const referralResponse=await fetch("/api/admin/merchants?action=merchant_referral_link",{headers:{Authorization:"Bearer "+token}});
+    const referralData=await referralResponse.json();
+    if(!referralResponse.ok||!referralData.ok) throw new Error(referralData.message||"Referral link unavailable");
+    referralInput.value=referralData.signup_url;
+  }catch(error){referralInput.value="";referralInput.placeholder=error.message||"Referral link unavailable";}
   const money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
   window.loadLiveAccounts=async function(){const token=sessionStorage.getItem("superpay_token");const response=await fetch("/api/admin/provider-fields",{headers:{Authorization:"Bearer "+token}});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||"Could not load account requests");accounts=(data.accounts||[]).map(a=>{const details=a.account_details||{};const identifier=Object.values(details).filter(v=>v!==null&&v!==undefined&&String(v).trim()).map(v=>String(v)).join(" · ")||"—";return {id:a.id,name:a.account_name,type:a.provider_label,provider_id:a.provider_key,details,identifier,status:a.status==="APPROVED"?"Approved":a.status==="REJECTED"?"Rejected":"Pending"};});renderAccounts();}
   window.loadLiveWithdrawals=async function(){
