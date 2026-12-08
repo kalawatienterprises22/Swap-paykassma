@@ -299,7 +299,7 @@ async function saveMerchantPreferences(){
  if(status)status.textContent="Saving preferences to your account…";
  try{
   const token=sessionStorage.getItem("superpay_token");
-  const response=await fetch("/api/merchant-settings",{method:"PUT",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(next)});
+  const response=await fetch("/api/admin/merchants",{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({...next,action:"update_merchant_preferences"})});
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.message||"Could not save preferences");
   merchantPreferences=data.preferences;
@@ -311,7 +311,7 @@ async function initMerchantPreferences(){
  if(status)status.textContent="Loading account preferences…";
  try{
   const token=sessionStorage.getItem("superpay_token");
-  const response=await fetch("/api/merchant-settings",{headers:{Authorization:"Bearer "+token}});
+  const response=await fetch("/api/admin/merchants?action=merchant_preferences",{headers:{Authorization:"Bearer "+token}});
   const data=await response.json();
   if(!response.ok||!data.ok)throw new Error(data.message||"Could not load preferences");
   merchantPreferences={...merchantPreferences,...data.preferences};
