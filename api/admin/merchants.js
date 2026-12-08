@@ -236,12 +236,13 @@ module.exports = async (req, res) => {
           return sendJson(res,400,{ok:false,message:attempts>=5?"Too many incorrect codes. Start setup again after 15 minutes.":"The 6-digit code is incorrect. Check your phone time and try again."});
         }
         const recoveryCodes=createRecoveryCodes(), hashes=recoveryCodes.map(recoveryHash);
-        await pool.query(
+        const enabled=await pool.query(
           `UPDATE sp_merchant_2fa SET secret_enc=pending_secret_enc,pending_secret_enc=NULL,pending_expires_at=NULL,
            enabled_at=now(),recovery_hashes=$2::jsonb,last_totp_step=$3,failed_attempts=0,locked_until=NULL,updated_at=now()
            WHERE merchant_id=$1 AND pending_secret_enc IS NOT NULL AND enabled_at IS NULL AND pending_expires_at>now()`,
           [merchant.sub,JSON.stringify(hashes),acceptedStep]
         );
+        if(!enabled.rowCount) return sendJson(res,409,{ok:false,message:"Setup was already completed or expired. Reload the page and check 2FA status."});
         const freshToken=require("../_lib/auth").createToken(account.rows[0],{mfaVerified:true});
         return sendJson(res,200,{ok:true,message:"Two-step verification enabled. Save these recovery codes now.",recovery_codes:recoveryCodes,token:freshToken});
       }
