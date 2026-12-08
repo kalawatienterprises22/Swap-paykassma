@@ -248,18 +248,22 @@ module.exports = async (req, res) => {
       if(action==="merchant_2fa_disable"){
         if(typeof req.body.current_password!=="string"||!await bcrypt.compare(req.body.current_password,account.rows[0].password_hash))
           return sendJson(res,401,{ok:false,message:"Current password is incorrect"});
-        const state=await pool.query("SELECT secret_enc,recovery_hashes,enabled_at FROM sp_merchant_2fa WHERE merchant_id=$1",[merchant.sub]);
+        const state=await pool.query("SELECT secret_enc,recovery_hashes,enabled_at,failed_attempts,locked_until,last_totp_step FROM sp_merchant_2fa WHERE merchant_id=$1",[merchant.sub]);
         if(!state.rowCount||!state.rows[0].enabled_at) return sendJson(res,400,{ok:false,message:"Two-step verification is not enabled"});
         const row=state.rows[0], code=String(req.body.code||"");
-        let valid=false;
-        try{valid=verifyTotp(decryptSecret(row.secret_enc),code)}catch{}
-        let usedHash=null;
+        if(row.locked_until&&new Date(row.locked_until)>new Date()) return sendJson(res,429,{ok:false,message:"Too many incorrect codes. Try again after 15 minutes."});
+        let acceptedStep=null,valid=false;
+        try{acceptedStep=matchTotpStep(decryptSecret(row.secret_enc),code);valid=acceptedStep!==null&&(row.last_totp_step===null||acceptedStep>Number(row.last_totp_step));}catch{}
         if(!valid){
           const candidate=recoveryHash(code);
-          if(Array.isArray(row.recovery_hashes)&&row.recovery_hashes.includes(candidate)){valid=true;usedHash=candidate;}
+          if(Array.isArray(row.recovery_hashes)&&row.recovery_hashes.includes(candidate)) valid=true;
         }
-        if(!valid) return sendJson(res,400,{ok:false,message:"Enter a valid authenticator or unused recovery code"});
-        await pool.query("UPDATE sp_merchant_2fa SET secret_enc=NULL,pending_secret_enc=NULL,pending_expires_at=NULL,enabled_at=NULL,recovery_hashes='[]'::jsonb,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[merchant.sub]);
+        if(!valid){
+          const attempts=Number(row.failed_attempts||0)+1;
+          await pool.query("UPDATE sp_merchant_2fa SET failed_attempts=$2,locked_until=CASE WHEN $2>=5 THEN now()+interval '15 minutes' ELSE NULL END,updated_at=now() WHERE merchant_id=$1",[merchant.sub,attempts]);
+          return sendJson(res,400,{ok:false,message:attempts>=5?"Too many incorrect codes. Try again after 15 minutes.":"Enter a valid authenticator or unused recovery code"});
+        }
+        await pool.query("UPDATE sp_merchant_2fa SET secret_enc=NULL,pending_secret_enc=NULL,pending_expires_at=NULL,enabled_at=NULL,recovery_hashes='[]'::jsonb,last_totp_step=NULL,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[merchant.sub]);
         return sendJson(res,200,{ok:true,message:"Two-step verification disabled"});
       }
     }catch(error){console.error("Merchant 2FA settings error:",error);return sendJson(res,500,{ok:false,message:"Unable to update two-step verification"});}
