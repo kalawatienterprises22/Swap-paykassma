@@ -21,7 +21,8 @@ function readTokenUser(value){
     return claims.role?{role:claims.role,user_id:claims.userId||"",id:claims.sub||""}:null;
   }catch{return null}
 }
-if(!user&&token){user=readTokenUser(token);if(user)sessionStorage.setItem("superpay_user",JSON.stringify(user))}
+const signedInUser=token?readTokenUser(token):null;
+if(signedInUser){user={...(user||{}),...signedInUser};sessionStorage.setItem("superpay_user",JSON.stringify(user))}
 const $=id=>document.getElementById(id);
 function loginUrl(){return user?.role==="SUPER_ADMIN"?"/super-admin-login.html":"/login.html"}
 $("backDashboard").href=user?.role==="SUPER_ADMIN"?"/dashboard.html":"/admin-dashboard.html";
