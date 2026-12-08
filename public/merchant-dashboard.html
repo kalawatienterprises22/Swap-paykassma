@@ -24,6 +24,7 @@ h1{font-size:21px;margin:0 0 6px}h3{font-size:14px;margin:0 0 16px}.muted{color:
 .btn{border:0;border-radius:6px;padding:10px 14px;font-size:12px;font-weight:600}.blue{background:#3478e5;color:white}.pale{background:#edf3ff;color:#3478e5}.gray{background:#f2f4f7;color:#344054}.red{background:#fff0f0;color:#c43232}
 table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:12px 10px;border-top:1px solid #edf0f4;text-align:left;font-size:11px}th{color:#8993a3;background:#fafbfc;font-weight:600}
 .tablewrap{overflow:auto}.status{display:inline-block;border-radius:20px;padding:5px 8px;background:#e8f8ef;color:#12834c;font-size:10px}.pending{background:#fff5df;color:#a56a00}.failed{background:#fff0f0;color:#c43232}
+.provider-cell{display:flex;align-items:center;gap:9px;min-width:145px}.provider-mark{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:inline-grid;place-items:center;color:#fff;font-size:12px;font-weight:800;letter-spacing:-.4px;box-shadow:inset 0 0 0 1px #0000000a}.provider-name{font-weight:700;color:#253044}.provider-choice-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 14px}.provider-choice{display:flex;align-items:center;gap:9px;text-align:left;border:1px solid #e3e8f0;background:#fff;border-radius:10px;padding:9px;min-width:0;color:#344054}.provider-choice.selected{border-color:#3478e5;background:#f0f5ff;box-shadow:0 0 0 2px #3478e51a}.provider-choice span:last-child{font-size:11px;font-weight:700;line-height:1.3}.provider-choice .provider-mark{width:30px;height:30px;flex-basis:30px;border-radius:9px;font-size:11px}@media(max-width:420px){.provider-choice-list{grid-template-columns:1fr}}
 .formgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.field label{display:block;font-size:11px;color:#667085;margin-bottom:6px}.field input,.field select{width:100%;padding:11px;border:1px solid #dce1e9;border-radius:6px;background:white}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:13px}.toolbar input,.toolbar select{padding:10px;border:1px solid #dce1e9;border-radius:6px;background:white;font-size:12px}
 .toolbar input{flex:1;min-width:140px}.line{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #edf0f4;font-size:12px}.line:last-child{border:0}
@@ -201,9 +202,22 @@ function money(n){return "₹"+fmt(n)}
 function id(prefix){return prefix+"-"+Date.now().toString().slice(-8)}
 function status(s){return `<span class="status ${s==="Pending"?"pending":s==="Failed"?"failed":""}">${s}</span>`}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function providerStyle(providerId,label){
+ const appStyles={phonepe_business:["P","#5F259F"],phonepe:["P","#5F259F"],googlepay_business:["G","#4285F4"],googlepay:["G","#4285F4"],bharatpe_business:["B","#00A884"],bharatpe:["B","#00A884"],paytm_business:["P","#00BAF2"]};
+ if(appStyles[providerId])return appStyles[providerId];
+ const initials=String(label||"BK").trim().split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase()||"BK";
+ return [initials,"#344054"];
+}
+function providerMark(providerId,label){
+ const [mark,color]=providerStyle(providerId,label);
+ return '<span class="provider-mark" style="background:'+color+'">'+escapeHtml(mark)+'</span>';
+}
+function providerCell(providerId,label){
+ return '<span class="provider-cell">'+providerMark(providerId,label)+'<span class="provider-name">'+escapeHtml(label||"Payment Provider")+'</span></span>';
+}
 function renderAccounts(){
  let q=($("accountSearch")?.value||"").toLowerCase(),type=$("accountFilter")?.value||"";
- $("accountRows").innerHTML=accounts.filter(a=>(!type||a.type===type)&&JSON.stringify(a).toLowerCase().includes(q)).map(a=>`<tr><td>${escapeHtml(a.id)}</td><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.type)}</td><td>${escapeHtml(a.identifier||"—")}</td><td>${status(a.status)}</td><td><span class="small">Managed by Super Admin</span></td></tr>`).join("")||'<tr><td colspan="6">No accounts added yet.</td></tr>';
+ $("accountRows").innerHTML=accounts.filter(a=>(!type||a.type===type)&&JSON.stringify(a).toLowerCase().includes(q)).map(a=>`<tr><td>${escapeHtml(a.id)}</td><td><b>${escapeHtml(a.name)}</b></td><td>${providerCell(a.provider_id,a.type)}</td><td>${escapeHtml(a.identifier||"—")}</td><td>${status(a.status)}</td><td><span class="small">Managed by Super Admin</span></td></tr>`).join("")||'<tr><td colspan="6">No accounts added yet.</td></tr>';
 }
 function removeAccount(id){if(confirm("Remove this locally saved account?")){accounts=accounts.filter(a=>a.id!==id);save("accounts",accounts);renderAccounts()}}
 function renderTransactions(){
@@ -247,9 +261,18 @@ async function loadAccountFieldConfigs(){
  accountFieldConfigs={};(data.providers||[]).forEach(p=>accountFieldConfigs[p.provider_key]=p.config?.fields||[]);
  allowedAccountOptions=data.allowed_options||[];
 }
+function renderProviderChoices(opts){
+ const selected=$("fType").value;
+ $("providerChoices").innerHTML=opts.map(x=>'<button type="button" class="provider-choice '+(x.id===selected?'selected':'')+'" data-provider-id="'+escapeHtml(x.id)+'">'+providerMark(x.id,x.name)+'<span>'+escapeHtml(x.name)+'</span></button>').join("");
+ $("providerChoices").querySelectorAll("[data-provider-id]").forEach(button=>button.onclick=()=>{
+  $("fType").value=button.dataset.providerId;
+  renderProviderChoices(opts);
+  renderAccountCustomFields();
+ });
+}
 function renderAccountCustomFields(){
- const selected=ACCOUNT_CATALOG.find(x=>x.id===$("fType").value),category=selected?.category||"OTHER",fields=accountFieldConfigs[category]||[];
- $("customAccountFields").innerHTML=fields.map(f=>'<div class="field"><label>'+String(f.label).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+(f.required?' *':'')+'</label><input data-account-field="'+f.key+'" type="'+(f.type==="tel"?"tel":f.type==="email"?"email":f.type==="number"?"number":f.type==="date"?"date":"text")+'" '+(f.required?'required':'')+'></div>').join("")||'<p class="small">Enter the account details below.</p>';
+  const selected=ACCOUNT_CATALOG.find(x=>x.id===$("fType").value),category=selected?.category||"OTHER",fields=accountFieldConfigs[category]||[];
+  $("customAccountFields").innerHTML=fields.map(f=>'<div class="field"><label>'+String(f.label).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))+(f.required?' *':'')+'</label><input data-account-field="'+f.key+'" type="'+(f.type==="tel"?"tel":f.type==="email"?"email":f.type==="number"?"number":f.type==="date"?"date":"text")+'" '+(f.required?'required':'')+'></div>').join("")||'<p class="small">Enter the account details below.</p>';
 }
 async function openModal(mode){
  modalMode=mode;$("modal").classList.add("show");
@@ -258,8 +281,8 @@ async function openModal(mode){
   try{await loadAccountFieldConfigs()}catch(e){alert(e.message);closeModal();return}
   const opts=ACCOUNT_CATALOG.filter(x=>allowedAccountOptions.includes(x.id));
   if(!opts.length){alert("No account options have been assigned by Super Admin yet.");closeModal();return}
-  $("modalFields").innerHTML='<div class="field"><label>Account Name</label><input id="fName" placeholder="Business account" required></div><div class="field"><label>Bank / Payment App</label><select id="fType">'+opts.map(x=>'<option value="'+x.id+'">'+x.name+'</option>').join("")+'</select></div><div id="customAccountFields"></div>';
-  $("fType").onchange=renderAccountCustomFields;renderAccountCustomFields();
+  $("modalFields").innerHTML='<div class="field"><label>Account Name</label><input id="fName" placeholder="Business account" required></div><div class="field"><label>Choose Bank / Payment App</label><select id="fType" style="display:none" aria-hidden="true">'+opts.map(x=>'<option value="'+escapeHtml(x.id)+'">'+escapeHtml(x.name)+'</option>').join("")+'</select><div id="providerChoices" class="provider-choice-list"></div></div><div id="customAccountFields"></div>';
+  $("fType").onchange=renderAccountCustomFields;renderProviderChoices(opts);renderAccountCustomFields();
  }
  if(mode==="deposit"){$("modalTitle").textContent="Deposit";$("modalFields").innerHTML='<p class="small">Deposit processing is not enabled yet. No local or simulated balance entry will be created.</p>';}
  if(mode==="withdraw"){
