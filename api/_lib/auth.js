@@ -2,7 +2,7 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const { getPool } = require("./db");
 
-function createToken(user) {
+function createToken(user, options = {}) {
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
@@ -14,6 +14,7 @@ function createToken(user) {
       sub: user.id,
       role: user.role,
       userId: user.user_id,
+      ...(user.role === "MERCHANT" && options.mfaVerified === true ? { mfa: true } : {}),
       // A one-way password fingerprint makes existing Admin JWTs revocable.
       ...(["ADMIN", "SUPER_ADMIN"].includes(user.role) && user.password_hash
         ? { pwdv: crypto.createHash("sha256").update(user.password_hash).digest("hex") }
@@ -41,6 +42,17 @@ function verifyToken(token) {
 
 async function verifyAdminToken(token) {
   const user = verifyToken(token);
+  if (user.role === "MERCHANT") {
+    const result = await getPool().query(
+      `SELECT u.status, f.enabled_at
+       FROM sp_users u LEFT JOIN sp_merchant_2fa f ON f.merchant_id=u.id
+       WHERE u.id=$1 AND u.role='MERCHANT' LIMIT 1`,
+      [user.sub]
+    );
+    if (!result.rowCount || result.rows[0].status !== "ACTIVE") throw new Error("Merchant account is inactive");
+    if (result.rows[0].enabled_at && user.mfa !== true) throw new Error("Merchant two-step verification is required");
+    return user;
+  }
   if (!["ADMIN", "SUPER_ADMIN"].includes(user.role)) return user;
 
   // Tokens issued before password fingerprinting are deliberately rejected.
