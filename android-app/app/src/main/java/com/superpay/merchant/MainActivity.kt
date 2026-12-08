@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.widget.*
 import android.view.View
 import android.widget.AdapterView
@@ -108,7 +109,7 @@ class MainActivity : Activity() {
         root.addView(password)
         mfaCode = EditText(this).apply {
             hint = "6-digit authenticator or recovery code"
-            inputType = 2
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             isSingleLine = true
             visibility = View.GONE
         }
@@ -194,7 +195,15 @@ class MainActivity : Activity() {
                 val id = user.optString("user_id", userId.text.toString().trim())
                 val phoneLabel = deviceName.text.toString().trim().ifBlank { defaultDeviceName() }.take(80)
                 finishMerchantLogin(response, user, id, phoneLabel)
-            } catch (e: Exception) { runOnUiThread { status.text = e.message ?: "Verification failed." } }
+            } catch (e: Exception) { runOnUiThread {
+                status.text = e.message ?: "Verification failed."
+                if ((e.message ?: "").contains("expired", true) || (e.message ?: "").contains("sign in again", true)) {
+                    mfaChallenge = ""
+                    mfaCode.text.clear()
+                    mfaCode.visibility = View.GONE
+                    loginButton.text = "Merchant Login"
+                }
+            } }
         }.start()
     }
 
