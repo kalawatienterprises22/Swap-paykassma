@@ -25,7 +25,7 @@ module.exports = async (req, res) => {
         await client.query("BEGIN");
         const found=await client.query(
           `SELECT f.secret_enc,f.recovery_hashes,f.failed_attempts,f.locked_until,
-                  u.id,u.user_id,u.display_name,u.password_hash,u.role,u.status
+                  u.id,u.user_id,u.display_name,u.password_hash,u.role,u.status,f.last_totp_step
            FROM sp_merchant_2fa f JOIN sp_users u ON u.id=f.merchant_id
            WHERE f.merchant_id=$1 AND f.enabled_at IS NOT NULL FOR UPDATE OF f`,
           [claims.sub]
@@ -37,9 +37,9 @@ module.exports = async (req, res) => {
         if(row.locked_until&&new Date(row.locked_until)>new Date()){
           await client.query("ROLLBACK");return sendJson(res,429,{ok:false,message:"Too many incorrect codes. Try again after 15 minutes."});
         }
-        const {verifyTotp,decryptSecret,recoveryHash}=require("./_lib/totp");
-        let valid=false, usedRecovery=null;
-        try{valid=verifyTotp(decryptSecret(row.secret_enc),code)}catch{}
+        const {matchTotpStep,decryptSecret,recoveryHash}=require("./_lib/totp");
+        let valid=false, usedRecovery=null, acceptedStep=null;
+        try{acceptedStep=matchTotpStep(decryptSecret(row.secret_enc),code);valid=acceptedStep!==null&& (row.last_totp_step===null||acceptedStep>Number(row.last_totp_step));}catch{}
         if(!valid){
           const candidate=recoveryHash(code);
           if(Array.isArray(row.recovery_hashes)&&row.recovery_hashes.includes(candidate)){valid=true;usedRecovery=candidate;}
@@ -60,7 +60,7 @@ module.exports = async (req, res) => {
             [claims.sub,usedRecovery]
           );
         }else{
-          await client.query("UPDATE sp_merchant_2fa SET failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[claims.sub]);
+          await client.query("UPDATE sp_merchant_2fa SET last_totp_step=$2,failed_attempts=0,locked_until=NULL,updated_at=now() WHERE merchant_id=$1",[claims.sub,acceptedStep]);
         }
         authenticatedUser=row;
         await client.query("COMMIT");
