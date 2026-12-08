@@ -15,6 +15,8 @@ header nav a:focus-visible, header .row a:focus-visible, header a[href*="dashboa
 <script>
 const token=sessionStorage.getItem("superpay_token");let user=null;
 try{user=JSON.parse(sessionStorage.getItem("superpay_user")||"null")}catch{}
+function roleFromToken(){try{const part=token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(decodeURIComponent(Array.from(atob(part),c=>"%"+c.charCodeAt(0).toString(16).padStart(2,"0")).join(""))).role||null}catch{return null}}
+const signedRole=roleFromToken();if(signedRole)user={...(user||{}),role:signedRole};
 const $=id=>document.getElementById(id);
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function login(){location.replace(user?.role==="SUPER_ADMIN"?"/super-admin-login.html":"/login.html")}
